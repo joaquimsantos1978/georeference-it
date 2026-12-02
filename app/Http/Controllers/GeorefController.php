@@ -1789,6 +1789,11 @@ public function searchGeoreferencedLocalities(Request $request): \Illuminate\Htt
     // immediately, while absorbing repeat hits on the same term.
     $cacheKey = 'georef:search-geo-loc:' . md5(mb_strtolower($ftQuery) . ':' . $poolSize)
         . ($mine ? ':mine:' . auth()->id() : '');
+    $failKey = $cacheKey . ':timeout';
+    if (!$mine && \Illuminate\Support\Facades\Cache::has($failKey)) {
+        return response()->json(['error' => 'busy'], 503);
+    }
+
     try {
     $candidates = \Illuminate\Support\Facades\Cache::remember($cacheKey, 60, function () use ($ftQuery, $poolSize, $mine) {
         $fetchGroups = function (string $booleanQuery) use ($poolSize) {
@@ -1804,6 +1809,22 @@ public function searchGeoreferencedLocalities(Request $request): \Illuminate\Htt
             // match set. Observed cutting a 180+ second search to sub-second.
             $ftCandidateCap = max(2000, $poolSize * 20);
 
+            // The heaviest query in the app: at most two at a time, and none queue up behind them
+            // (they get a 503 the page reports as "Search failed") — a burst of searches, or a
+            // crawler, otherwise fills the database and takes every other page down with it.
+            $slot = null;
+            for ($i = 0; $i < 2 && !$slot; $i++) {
+                $lock = \Illuminate\Support\Facades\Cache::lock('georef:search-geo-loc:heavy:' . $i, 30);
+                if ($lock->get()) {
+                    $slot = $lock;
+                }
+            }
+            if (!$slot) {
+                abort(response()->json(['error' => 'busy'], 503));
+            }
+
+            try {
+            DB::statement('SET SESSION max_statement_time = 15');
             $rows = DB::select("
                 SELECT id, verbatim_locality, municipality, county, state_province, country_code, occurrence_count, updated_at
                 FROM (
@@ -1830,6 +1851,9 @@ public function searchGeoreferencedLocalities(Request $request): \Illuminate\Htt
                 ORDER BY updated_at DESC
                 LIMIT ?
             ", [$booleanQuery, $ftCandidateCap, $poolSize]);
+            } finally {
+                $slot->release();
+            }
 
             return collect($rows);
         };
@@ -1839,12 +1863,42 @@ public function searchGeoreferencedLocalities(Request $request): \Illuminate\Htt
         // Only fall back to a looser OR search when there's a single token — with 2+
         // tokens, OR degrades into "any word matches", which surfaced the same generic,
         // unrelated top-relevance rows for every failed search instead of no results.
-        $tokens = array_filter(preg_split('/\s+/', $ftQuery), fn($t) => mb_strlen($t) >= 3);
-        $andQuery = implode(' ', array_map(fn($t) => '+' . $t . '*', $tokens));
+        $tokens = array_values(array_filter(preg_split('/\s+/', $ftQuery), fn($t) => mb_strlen($t) >= 3));
 
-        $groups = $andQuery !== '' ? $fetchGroups($andQuery) : collect();
-        if ($groups->isEmpty() && count($tokens) <= 1) {
-            $groups = $fetchGroups($ftQuery);
+        if ($mine) {
+            // "Only me" starts from the person's own suggestions (an indexed lookup, a few
+            // thousand rows at most) and checks the words on those groups, instead of running
+            // the corpus-wide fulltext search below and discarding everything that isn't theirs
+            // afterwards — which took 20+ s and timed out. The words are letters/digits only
+            // (punctuation was stripped above), so they are safe inside LIKE.
+            $own = DB::table('georef_suggestions as s')
+                ->join('locality_groups as g', 'g.id', '=', 's.locality_group_id')
+                ->where('s.user_id', auth()->id())
+                ->where('s.status', '!=', 'rejected')
+                ->whereNull('g.deleted_at');
+            foreach ($tokens ?: [$ftQuery] as $token) {
+                $own->where('g.locality_string', 'like', '%' . $token . '%');
+            }
+            $groups = $own
+                ->select('g.id', 'g.verbatim_locality', 'g.municipality', 'g.county', 'g.state_province', 'g.country_code', 'g.occurrence_count', 'g.updated_at')
+                ->distinct()
+                ->orderByDesc('g.updated_at')
+                ->limit($poolSize)
+                ->get();
+        } else {
+            // Whole words, with the prefix wildcard only on the last one (the word still being
+            // typed): expanding every word to a prefix makes the fulltext index walk each word's
+            // whole prefix range, measurably slower on common words.
+            $lastIndex = count($tokens) - 1;
+            $andQuery = implode(' ', array_map(
+                fn($t, $i) => '+' . $t . ($i === $lastIndex ? '*' : ''),
+                $tokens, array_keys($tokens)
+            ));
+
+            $groups = $andQuery !== '' ? $fetchGroups($andQuery) : collect();
+            if ($groups->isEmpty() && count($tokens) <= 1) {
+                $groups = $fetchGroups($ftQuery);
+            }
         }
 
         if ($groups->isEmpty()) {
@@ -1930,6 +1984,8 @@ public function searchGeoreferencedLocalities(Request $request): \Illuminate\Htt
         // max_statement_time exceeded (the fulltext match over locality_groups is heavy when the
         // database is busy): a clean 503 the page reports as "Search failed", not a 500 stack trace.
         if (($e->errorInfo[1] ?? null) === 1969) {
+            // Same words again within two minutes would just time out again.
+            \Illuminate\Support\Facades\Cache::put($failKey, true, now()->addMinutes(2));
             return response()->json(['error' => 'busy'], 503);
         }
         throw $e;
