@@ -629,5 +629,6 @@
     "By:": "من:",
     "Your georeference at :locality was validated by the community": "تم التحقق من تحديدك الجغرافي في :locality من قبل المجتمع",
     "The community disagreed with your georeference at :locality": "لم يوافق المجتمع على تحديدك الجغرافي في :locality",
-    "Create an account to be notified when the community validates, votes on or comments on your georeferences.": "أنشئ حسابًا لتصلك إشعارات عندما يتحقق المجتمع من تحديداتك الجغرافية أو يصوّت عليها أو يعلّق عليها."
+    "Create an account to be notified when the community validates, votes on or comments on your georeferences.": "أنشئ حسابًا لتصلك إشعارات عندما يتحقق المجتمع من تحديداتك الجغرافية أو يصوّت عليها أو يعلّق عليها.",
+    "This list is taking too long to load right now. Please try again in a minute.": "يستغرق تحميل هذه القائمة وقتًا طويلاً الآن. يرجى المحاولة مرة أخرى بعد دقيقة."
 }

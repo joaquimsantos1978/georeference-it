@@ -10,7 +10,52 @@ class ExploreController extends Controller
 {
     use CountsWithStaleWhileRevalidate;
 
+    // The dataset filter's DISTINCT over occurrences can read millions of rows, and crawlers walk
+    // every dataset page by page. Two at a time is plenty for people; the rest are told to retry
+    // instead of piling up on the database (which also starved the map search and everything else).
+    private const HEAVY_SLOTS = 2;
+
     public function index(Request $request)
+    {
+        $slot = null;
+
+        try {
+            if ($request->filled('dataset_key')) {
+                $slot = $this->acquireHeavySlot();
+                if (!$slot) {
+                    return $this->busy();
+                }
+            }
+
+            return $this->list($request);
+        } catch (\Illuminate\Database\QueryException $e) {
+            // 1969 = max_statement_time exceeded: say so, instead of a 500 that looks like a bug.
+            if (($e->errorInfo[1] ?? null) === 1969) {
+                return $this->busy();
+            }
+            throw $e;
+        } finally {
+            $slot?->release();
+        }
+    }
+
+    private function acquireHeavySlot(): ?\Illuminate\Contracts\Cache\Lock
+    {
+        for ($i = 0; $i < self::HEAVY_SLOTS; $i++) {
+            $lock = \Illuminate\Support\Facades\Cache::lock('explore:heavy:' . $i, 45);
+            if ($lock->get()) {
+                return $lock;
+            }
+        }
+        return null;
+    }
+
+    private function busy()
+    {
+        return response()->view('explore-busy', [], 503)->header('Retry-After', '30');
+    }
+
+    private function list(Request $request)
     {
         // Block bot crawlers hitting absurd page numbers (causes full-table OFFSET scan)
         if ((int) $request->get('page', 1) > 5000) {

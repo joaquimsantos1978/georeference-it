@@ -1,6 +1,8 @@
 User-agent: *
 Disallow: /georef
 Disallow: /api/
+# Per-dataset listings are one heavy query per page; crawlers walk every dataset page by page.
+Disallow: /explore?*dataset_key=
 Crawl-delay: 10
 
 # Aggressive scrapers with no upside for a small research tool — full block.
@@ -32,4 +34,14 @@ User-agent: AhrefsBot
 Disallow: /
 
 User-agent: MJ12bot
+Disallow: /
+
+# Search-product crawlers that were walking /explore dataset by dataset.
+User-agent: Amzn-SearchBot
+Disallow: /
+
+User-agent: Claude-SearchBot
+Disallow: /
+
+User-agent: Reflectionbot
 Disallow: /

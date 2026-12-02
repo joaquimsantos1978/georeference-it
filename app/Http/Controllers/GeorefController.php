@@ -1789,6 +1789,7 @@ public function searchGeoreferencedLocalities(Request $request): \Illuminate\Htt
     // immediately, while absorbing repeat hits on the same term.
     $cacheKey = 'georef:search-geo-loc:' . md5(mb_strtolower($ftQuery) . ':' . $poolSize)
         . ($mine ? ':mine:' . auth()->id() : '');
+    try {
     $candidates = \Illuminate\Support\Facades\Cache::remember($cacheKey, 60, function () use ($ftQuery, $poolSize, $mine) {
         $fetchGroups = function (string $booleanQuery) use ($poolSize) {
             // The FTS index (type: fulltext in EXPLAIN) is organized by search term, not by
@@ -1925,6 +1926,14 @@ public function searchGeoreferencedLocalities(Request $request): \Illuminate\Htt
             return null;
         })->filter()->values()->all();
     });
+    } catch (\Illuminate\Database\QueryException $e) {
+        // max_statement_time exceeded (the fulltext match over locality_groups is heavy when the
+        // database is busy): a clean 503 the page reports as "Search failed", not a 500 stack trace.
+        if (($e->errorInfo[1] ?? null) === 1969) {
+            return response()->json(['error' => 'busy'], 503);
+        }
+        throw $e;
+    }
 
     $filtered = collect($candidates)
         ->reject(fn($r) => $excludeGroupId && $r['locality_group_id'] === $excludeGroupId)

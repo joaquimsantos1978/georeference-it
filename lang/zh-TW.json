@@ -629,5 +629,6 @@
     "By:": "來自：",
     "Your georeference at :locality was validated by the community": "您在 :locality 的地理定位已獲社群驗證",
     "The community disagreed with your georeference at :locality": "社群不認同您在 :locality 的地理定位",
-    "Create an account to be notified when the community validates, votes on or comments on your georeferences.": "建立帳戶，當社群驗證、投票或評論您的地理定位時即可收到通知。"
+    "Create an account to be notified when the community validates, votes on or comments on your georeferences.": "建立帳戶，當社群驗證、投票或評論您的地理定位時即可收到通知。",
+    "This list is taking too long to load right now. Please try again in a minute.": "此清單目前載入時間過長，請一分鐘後再試。"
 }
