@@ -2954,6 +2954,13 @@ function updateHistoryNav() {
 window._groupAdminBBox = null; // reset per group; used by the out-of-area sanity check on submit
 window._groupCountryBBox = null; // country-level fallback bbox, looser check
 window._groupMunicipalityBBox = null; // finest-grained bbox, softest check
+// Nominatim answers can arrive seconds later (1 req/s limit, up to 6 chained queries), after
+// the user has moved on. A late answer from the previous group used to overwrite the bboxes
+// just reset above — so a point at Etang Saumâtre was checked against Nord-Ouest and blocked
+// as "far outside the expected area" — and also jumped the map there. Only the answers of the
+// group still on screen are applied.
+var _bboxGen = window._groupBBoxGen = (window._groupBBoxGen || 0) + 1;
+function _bboxStale() { return _bboxGen !== window._groupBBoxGen; }
 (function zoomToGroup() {
     const county = group.county;
     const prov   = group.state_province;
@@ -2966,7 +2973,7 @@ window._groupMunicipalityBBox = null; // finest-grained bbox, softest check
         const muniQuery = 'city='+encodeURIComponent(muni)+(prov ? '&state='+encodeURIComponent(prov) : '');
         fetch('https://nominatim.openstreetmap.org/search?'+muniQuery+ccParam+'&format=json&limit=1&polygon_geojson=0', {headers:{'Accept-Language':'en'}})
             .then(r=>r.json()).then(res=>{
-                if (!res.length) return;
+                if (_bboxStale() || !res.length) return;
                 const bb = res[0].boundingbox;
                 window._groupMunicipalityBBox = [parseFloat(bb[0]),parseFloat(bb[1]),parseFloat(bb[2]),parseFloat(bb[3])];
             }).catch(()=>{});
@@ -2991,7 +2998,7 @@ window._groupMunicipalityBBox = null; // finest-grained bbox, softest check
     if (cc) {
         fetch('https://nominatim.openstreetmap.org/search?country='+encodeURIComponent(cc)+'&format=json&limit=1&polygon_geojson=0', {headers:{'Accept-Language':'en'}})
             .then(r=>r.json()).then(res=>{
-                if (!res.length) return;
+                if (_bboxStale() || !res.length) return;
                 const bb = res[0].boundingbox;
                 window._groupCountryBBox = [parseFloat(bb[0]),parseFloat(bb[1]),parseFloat(bb[2]),parseFloat(bb[3])];
             }).catch(()=>{});
@@ -3006,6 +3013,7 @@ window._groupMunicipalityBBox = null; // finest-grained bbox, softest check
         return;
     }
     function tryNext(i) {
+        if (_bboxStale()) return;
         if (i >= queries.length) {
             // All admin queries failed — fall back to suggestion bounds
             if (window._suggestionLayers && window._suggestionLayers.length > 0) {
@@ -3016,6 +3024,7 @@ window._groupMunicipalityBBox = null; // finest-grained bbox, softest check
         }
         fetch('https://nominatim.openstreetmap.org/search?'+queries[i]+ccParam+'&format=json&limit=1&polygon_geojson=0', {headers:{'Accept-Language':'en'}})
             .then(r=>r.json()).then(res=>{
+                if (_bboxStale()) return;
                 if (!res.length) { tryNext(i+1); return; }
                 const bb = res[0].boundingbox;
                 window._groupAdminBBox = [parseFloat(bb[0]),parseFloat(bb[1]),parseFloat(bb[2]),parseFloat(bb[3])];
