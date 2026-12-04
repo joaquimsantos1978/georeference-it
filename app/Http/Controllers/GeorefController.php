@@ -2112,7 +2112,7 @@ private function countryNameToIso2(): array
             $suggestion->decrement('total_points', $weight);
             $suggestion->refresh();
 
-            $conflictThreshold = (int) PlatformSetting::get('conflict_threshold', -20);
+            $conflictThreshold = (int) PlatformSetting::get('conflict_threshold', -60);
             if ($suggestion->total_points <= $conflictThreshold) {
                 $this->conflictSuggestion($suggestion);
             }
@@ -2156,7 +2156,7 @@ private function countryNameToIso2(): array
                 $this->validateSuggestion($suggestion);
             }
         } elseif ($vote === 'disagree') {
-            $conflictThreshold = (int) PlatformSetting::get('conflict_threshold', -20);
+            $conflictThreshold = (int) PlatformSetting::get('conflict_threshold', -60);
             if ($suggestion->total_points <= $conflictThreshold) {
                 $this->conflictSuggestion($suggestion);
             }
