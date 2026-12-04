@@ -2167,11 +2167,25 @@ private function countryNameToIso2(): array
 
     private function conflictSuggestion(GeorefSuggestion $suggestion): void
     {
-        $suggestion->update(['status' => 'conflicted']);
+        // 'rejected', not 'conflicted': georef_suggestions.status is an enum without
+        // 'conflicted' (that is an occurrence georef_status), so the update failed with
+        // "Data truncated" — a 500 after the vote and points were already saved, leaving the
+        // suggestion stuck as pending at the threshold.
+        $suggestion->update(['status' => 'rejected']);
 
-        $suggestion->localityGroup->occurrences()
-            ->where('georef_status', 'has_suggestion')
-            ->update(['georef_status' => 'ungeoreferenced']);
+        // The occurrences only lose their "has a suggestion" state when no other suggestion
+        // in the group is still pending — otherwise rejecting one of two competing
+        // suggestions also hid the surviving one from the validation queue.
+        $othersPending = GeorefSuggestion::where('locality_group_id', $suggestion->locality_group_id)
+            ->where('status', 'pending')
+            ->where('id', '!=', $suggestion->id)
+            ->exists();
+
+        if (!$othersPending) {
+            $suggestion->localityGroup->occurrences()
+                ->where('georef_status', 'has_suggestion')
+                ->update(['georef_status' => 'ungeoreferenced']);
+        }
 
         $suggestion->localityGroup->recalculateCounters();
 
