@@ -56,6 +56,21 @@ class GeorefController extends Controller
         'recorded_by', 'event_date', 'dataset_key', 'basis_of_record', 'type_status',
     ];
 
+    // A group can be empty while its counters still say otherwise: during the monthly import a
+    // record whose locality fields changed on GBIF moves to a new group, and the old group's
+    // counters are only rebuilt at the end of the run, days later. Fix the counters on sight
+    // so it leaves the queues, and tell the caller not to offer or accept it.
+    private function dropIfEmpty(LocalityGroup $group): bool
+    {
+        if ($group->occurrences()->exists()) {
+            return false;
+        }
+
+        $group->recalculateCounters();
+
+        return true;
+    }
+
     private function groupData(LocalityGroup $group, int $ungeorefOffset = 0): array
     {
         // Single query: fetch up to 5000 for clustering, full cols for first 500 (map markers).
@@ -480,7 +495,7 @@ public function next(Request $request)
                 return $prefWantsValidate && $g->pending_count > 0 && in_array($g->id, $humanGroupIds);
             });
 
-        if ($sibling) {
+        if ($sibling && !$this->dropIfEmpty($sibling)) {
             $seenIds[]   = $sibling->id;
             $recentIds[] = $sibling->id;
             session([
@@ -920,6 +935,16 @@ public function next(Request $request)
         return response()->json(['group' => null]);
     }
 
+    if ($this->dropIfEmpty($group)) {
+        $skipped = (int) $request->attributes->get('empty_groups_skipped', 0);
+        if ($skipped >= 5) {
+            return response()->json(['group' => null]);
+        }
+        $request->attributes->set('empty_groups_skipped', $skipped + 1);
+
+        return $this->next($request);
+    }
+
     // Found only after dropping the seenIds exclusion — this session's "seen" list no
     // longer reflects reality for this context (everything left was already shown), so
     // reset it instead of leaving it to immediately re-exhaust on the very next request.
@@ -948,6 +973,9 @@ public function next(Request $request)
     {
         session()->save(); // release session lock before heavy DB work
         $group = LocalityGroup::findOrFail($groupId);
+        if ($this->dropIfEmpty($group)) {
+            return response()->json(['group' => null]); // shown as "no longer exists"
+        }
         session([
             'georef_last_province' => $group->state_province,
             'georef_last_county'   => $group->county,
@@ -1082,6 +1110,11 @@ public function next(Request $request)
 
         $group = LocalityGroup::findOrFail($validated['locality_group_id']);
 
+        // Emptied since the page was opened (see dropIfEmpty) — there is nothing to attach to.
+        if ($this->dropIfEmpty($group)) {
+            return response()->json(['success' => false, 'gone' => true], 410);
+        }
+
         // Replace the submitter's previous pending suggestion for this group — for authenticated
         // users, match by user_id; for anonymous users (no account), match by session, otherwise
         // the same visitor could pile up unlimited pending suggestions on one group.
@@ -1201,7 +1234,8 @@ public function next(Request $request)
         if (!empty($validated['similar_group_ids'])) {
             $similarGroups = LocalityGroup::whereIn('id', $validated['similar_group_ids'])
                 ->where('id', '!=', $group->id)
-                ->get();
+                ->get()
+                ->reject(fn($g) => $this->dropIfEmpty($g));
 
             foreach ($similarGroups as $simGroup) {
                 // If the group already has a pending suggestion with the same coordinates, vote Agree on it
@@ -1305,6 +1339,9 @@ public function next(Request $request)
         // Log similar group georef events
         if (!empty($validated['similar_group_ids'])) {
             foreach (LocalityGroup::whereIn('id', $validated['similar_group_ids'])->get() as $simGroup) {
+                if (!$simGroup->occurrences()->exists()) {
+                    continue;
+                }
                 $simLabel = trim(implode(', ', array_filter([$simGroup->verbatim_locality, $simGroup->municipality, $simGroup->county]))) ?: $simGroup->locality_string;
                 DB::table('activity_log')->insert([
                     'type'             => 'georef',
@@ -1356,7 +1393,8 @@ public function next(Request $request)
             'similar_group_ids.*'      => 'integer|exists:locality_groups,id',
         ]);
 
-        $similarGroups = LocalityGroup::whereIn('id', $validated['similar_group_ids'])->get();
+        $similarGroups = LocalityGroup::whereIn('id', $validated['similar_group_ids'])->get()
+            ->reject(fn($g) => $this->dropIfEmpty($g));
 
         foreach ($similarGroups as $simGroup) {
             $existing = GeorefSuggestion::where('locality_group_id', $simGroup->id)

@@ -3150,8 +3150,16 @@ function _bboxStale() { return _bboxGen !== window._groupBBoxGen; }
         }).then(function(d){
             btn.innerHTML='{{ __("Submit") }}';
             if(!d||d.success){ if(d&&d.signup_prompt) showSignupPrompt(); loadNextGroup(); }
-            else btn.disabled=false;
-        }).catch(function(){ btn.innerHTML='{{ __("Submit") }}'; btn.disabled=false; });
+            else if(d.gone && currentGroup){ showGroupGone(currentGroup.id); }
+            else submitFailed();
+        }).catch(submitFailed);
+        // A failed submission used to just re-enable the button, which looked like the
+        // click had done nothing.
+        function submitFailed(){
+            btn.innerHTML='{{ __("Submit") }}';
+            btn.disabled=false;
+            alert({!! json_encode(__('Your georeference could not be submitted. Please try again in a moment.')) !!});
+        }
     });
 document.getElementById('skip-btn').addEventListener('click', loadNextGroup);
 document.getElementById('hist-prev').addEventListener('click', function(e) {
