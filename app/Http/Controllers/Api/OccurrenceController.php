@@ -273,13 +273,13 @@ class OccurrenceController extends Controller
         $callback = function () use ($query, $columns) {
             $out = fopen('php://output', 'w');
             fprintf($out, chr(0xEF) . chr(0xBB) . chr(0xBF)); // UTF-8 BOM for Excel
-            Csv::writeRow($out, $columns);
+            fputcsv($out, $columns);
 
             $query->with(['localityGroup'])->chunk(500, function ($occurrences) use ($out, $columns) {
                 $this->preloadSuggestions($occurrences);
                 foreach ($occurrences as $o) {
                     $record = $this->format($o);
-                    Csv::writeRow($out, array_map(fn($col) => $record[$col] ?? '', $columns));
+                    fputcsv($out, array_map(fn($col) => $record[$col] ?? '', $columns));
                 }
             });
 
