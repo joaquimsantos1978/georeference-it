@@ -174,3 +174,11 @@ components:
         localityGroupID:
           type: integer
           description: Locality group identifier (omitted from JSON-LD output)
+        georeferencePoints:
+          type: integer
+          nullable: true
+          description: >
+            Net weighted votes of the suggestion whose coordinates are being served.
+            Can be negative; 0 when nobody has voted yet. Null when the coordinates come
+            straight from GBIF or there are none. Platform field, not Darwin Core
+            (omitted from JSON-LD and CSV output).

@@ -2131,7 +2131,7 @@ private function countryNameToIso2(): array
                 'uncertainty_m'       => $suggestion->coordinate_uncertainty_m,
                 'suggestion_user_id'  => $suggestion->user_id,
                 'suggestion_source'   => $suggestion->user_id !== null ? 'user'
-                    : ($suggestion->georeference_sources === 'GBIF_CONSISTENCY_CHECK' ? 'system' : 'anonymous'),
+                    : (in_array($suggestion->georeference_sources, ['GBIF', 'GBIF_CONSISTENCY_CHECK'], true) ? 'system' : 'anonymous'),
                 'country_code'        => $group?->country_code,
                 'location_label'     => $locationLabel ?: null,
                 'created_at'         => now(),

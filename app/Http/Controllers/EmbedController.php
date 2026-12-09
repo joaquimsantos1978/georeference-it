@@ -66,9 +66,9 @@ class EmbedController extends Controller
             $suggestion = GeorefSuggestion::where('locality_group_id', $o->locality_group_id)
                 ->whereNotNull('decimal_latitude')
                 ->where(function ($q) {
-                    $q->where('status', 'accepted')->orWhere('status', 'pending');
+                    $q->where('status', 'validated')->orWhere('status', 'pending');
                 })
-                ->orderByRaw("FIELD(status, 'accepted', 'pending')")
+                ->orderByRaw("FIELD(status, 'validated', 'pending')")
                 ->orderByRaw("
                     (SELECT COALESCE(SUM(CASE WHEN gv.vote='agree' THEN ul.vote_weight ELSE 0 END), 0)
                      FROM georef_validations gv

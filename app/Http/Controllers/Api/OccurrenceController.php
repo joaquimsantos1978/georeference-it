@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\GeorefSuggestion;
 use App\Models\Occurrence;
+use App\Support\Csv;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
@@ -272,13 +273,13 @@ class OccurrenceController extends Controller
         $callback = function () use ($query, $columns) {
             $out = fopen('php://output', 'w');
             fprintf($out, chr(0xEF) . chr(0xBB) . chr(0xBF)); // UTF-8 BOM for Excel
-            fputcsv($out, $columns);
+            Csv::writeRow($out, $columns);
 
             $query->with(['localityGroup'])->chunk(500, function ($occurrences) use ($out, $columns) {
                 $this->preloadSuggestions($occurrences);
                 foreach ($occurrences as $o) {
                     $record = $this->format($o);
-                    fputcsv($out, array_map(fn($col) => $record[$col] ?? '', $columns));
+                    Csv::writeRow($out, array_map(fn($col) => $record[$col] ?? '', $columns));
                 }
             });
 
@@ -339,7 +340,10 @@ class OccurrenceController extends Controller
         }
 
         // Platform-specific fields don't belong in JSON-LD output
-        unset($record['georef_status'], $record['localityGroupID']);
+        unset(
+            $record['georef_status'], $record['localityGroupID'], $record['georef_url'],
+            $record['diverges_from_gbif'], $record['georeferencePoints']
+        );
 
         return array_merge($node, array_filter($record, fn($v) => $v !== null));
     }
@@ -408,11 +412,14 @@ class OccurrenceController extends Controller
                 ? rtrim(config('app.url'), '/') . '/georef?group=' . $o->locality_group_id
                 : null,
             'diverges_from_gbif'             => $this->divergesFromGbif($o, $georef),
+            // Net weighted votes of the suggestion being served; null when the coordinates
+            // don't come from a suggestion.
+            'georeferencePoints'             => $georef['points'],
         ];
     }
 
     // Batch-resolves the "winning" suggestion (same ranking resolveGeoref() used to compute
-    // per-occurrence: accepted before pending, then highest net weighted vote) for every
+    // per-occurrence: validated before pending, then highest net weighted vote) for every
     // locality_group_id present in $occurrences, in a single query — replaces what used to
     // be one query per occurrence (with two correlated subqueries each in its ORDER BY),
     // observed taking ~3 minutes for a 99-row page. ROW_NUMBER() OVER (PARTITION BY ...)
@@ -440,7 +447,7 @@ class OccurrenceController extends Controller
                 SELECT gs.*,
                     ROW_NUMBER() OVER (
                         PARTITION BY gs.locality_group_id
-                        ORDER BY FIELD(gs.status, 'accepted', 'pending'),
+                        ORDER BY FIELD(gs.status, 'validated', 'pending'),
                             (SELECT COALESCE(SUM(CASE WHEN gv.vote='agree' THEN ul.vote_weight ELSE 0 END), 0)
                              FROM georef_validations gv
                              JOIN users u ON u.id = gv.user_id
@@ -457,7 +464,7 @@ class OccurrenceController extends Controller
                 FROM georef_suggestions gs
                 WHERE gs.locality_group_id IN ({$placeholders})
                   AND gs.decimal_latitude IS NOT NULL
-                  AND gs.status IN ('accepted', 'pending')
+                  AND gs.status IN ('validated', 'pending')
             ) ranked
             WHERE rn = 1
         ", $groupIds->all());
@@ -478,7 +485,9 @@ class OccurrenceController extends Controller
         // group. The "winner" among them is arbitrary (ties at 0 votes), so keep all of them
         // and let resolveGeoref() pick the cluster each occurrence actually belongs to.
         $systemGroupIds = $suggestions
-            ->filter(fn($s) => $s->status === 'pending' && $s->user_id === null)
+            // (user_id alone isn't enough: anonymous visitors' suggestions have none either.)
+            ->filter(fn($s) => $s->status === 'pending' && $s->user_id === null
+                && $s->georeference_sources === 'GBIF_CONSISTENCY_CHECK')
             ->pluck('locality_group_id')
             ->all();
 
@@ -486,6 +495,7 @@ class OccurrenceController extends Controller
             GeorefSuggestion::whereIn('locality_group_id', $systemGroupIds)
                 ->where('status', 'pending')
                 ->whereNull('user_id')
+                ->where('georeference_sources', 'GBIF_CONSISTENCY_CHECK')
                 ->whereNotNull('decimal_latitude')
                 ->get()
                 ->groupBy('locality_group_id')
@@ -532,6 +542,26 @@ class OccurrenceController extends Controller
         return 2 * 6371000 * asin(min(1.0, sqrt($a)));
     }
 
+    private function georeferencedBy(GeorefSuggestion $suggestion): string
+    {
+        if ($suggestion->user_id) {
+            if (!($suggestion->user?->public_name ?? true)) {
+                return 'georeference.it contributor';
+            }
+
+            return $suggestion->user?->name
+                . ($suggestion->user?->orcid ? ' (https://orcid.org/' . $suggestion->user->orcid . ')' : '');
+        }
+
+        // No user: either computed automatically from coordinates that already existed
+        // (system), or submitted by a visitor without an account, who may have typed a name.
+        if (in_array($suggestion->georeference_sources, ['GBIF', 'GBIF_CONSISTENCY_CHECK'], true)) {
+            return 'georeference.it system';
+        }
+
+        return trim((string) $suggestion->anon_name) ?: 'georeference.it contributor';
+    }
+
     private function resolveGeoref(Occurrence $o): array
     {
         if (in_array($o->georef_status, ['validated', 'has_suggestion', 'conflicted', 'gbif_georeferenced'])) {
@@ -547,15 +577,12 @@ class OccurrenceController extends Controller
                     'lng'         => $suggestion->decimal_longitude,
                     'datum'       => $suggestion->geodetic_datum ?? 'WGS84',
                     'uncertainty' => $suggestion->coordinate_uncertainty_m,
-                    'by'          => $suggestion->user_id
-                                        ? (($suggestion->user?->public_name ?? true)
-                                            ? ($suggestion->user?->name . ($suggestion->user?->orcid ? ' (https://orcid.org/' . $suggestion->user->orcid . ')' : ''))
-                                            : 'georeference.it contributor')
-                                        : 'georeference.it system',
+                    'by'          => $this->georeferencedBy($suggestion),
                     'date'        => $suggestion->georeferenced_date ?? $suggestion->created_at?->toDateString(),
                     'protocol'    => $suggestion->georeference_protocol ?? self::GEOREFERENCE_PROTOCOL,
                     'sources'     => $suggestion->georeference_sources ?? 'georeference.it',
                     'remarks'     => $suggestion->georeference_remarks,
+                    'points'      => (int) $suggestion->total_points,
                 ];
             }
         }
@@ -571,12 +598,14 @@ class OccurrenceController extends Controller
                 'protocol'    => null,
                 'sources'     => 'GBIF',
                 'remarks'     => null,
+                'points'      => null,
             ];
         }
 
         return [
             'lat' => null, 'lng' => null, 'datum' => null, 'uncertainty' => null,
             'by' => null, 'date' => null, 'protocol' => null, 'sources' => null, 'remarks' => null,
+            'points' => null,
         ];
     }
 }

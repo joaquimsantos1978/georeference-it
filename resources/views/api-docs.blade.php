@@ -211,6 +211,7 @@
                             ['georeferenceVerificationStatus', 'DwC verification status (see below)', true],
                             ['georef_status', 'Platform internal status — omitted from JSON-LD', false],
                             ['localityGroupID', 'Locality group identifier — omitted from JSON-LD', false],
+                            ['georeferencePoints', 'Net weighted votes of the suggestion whose coordinates are shown (can be negative; null for GBIF or no coordinates) — omitted from JSON-LD and CSV', false],
                         ];
                         @endphp
                         @foreach($apiFields as $f)
