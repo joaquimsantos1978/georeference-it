@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\Csv;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -68,9 +69,9 @@ class DatasetController extends Controller
 
         $callback = function () use ($rows) {
             $out = fopen('php://output', 'w');
-            fputcsv($out, ['dataset_key', 'title', 'publisher', 'institution_code', 'collection_code', 'total', 'georeferenced', 'validated', 'ungeoreferenced', 'gbif_url']);
+            Csv::writeRow($out, ['dataset_key', 'title', 'publisher', 'institution_code', 'collection_code', 'total', 'georeferenced', 'validated', 'ungeoreferenced', 'gbif_url']);
             foreach ($rows as $row) {
-                fputcsv($out, [
+                Csv::writeRow($out, [
                     $row->dataset_key ?? $row->key,
                     $row->dataset_title ?? $row->title ?? '',
                     $row->publisher_name ?? '',
