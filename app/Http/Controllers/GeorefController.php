@@ -71,6 +71,33 @@ class GeorefController extends Controller
         return true;
     }
 
+    // A record with its own GBIF coordinates only takes part in a georeference of its locality
+    // when someone ticks it for correction: it may be far more precise than the locality-wide
+    // one (a GPS point inside "Galápagos"). Ticking moves it to 'has_suggestion'; nothing
+    // else may.
+    private function markForCorrection(LocalityGroup $group, array $occurrenceIds): void
+    {
+        if (!$occurrenceIds) {
+            return;
+        }
+
+        $group->occurrences()
+            ->whereIn('id', $occurrenceIds)
+            ->whereNotNull('gbif_decimal_latitude')
+            ->whereIn('georef_status', ['gbif_georeferenced', 'gbif_reviewed'])
+            ->update(['georef_status' => 'has_suggestion']);
+
+        $group->recalculateCounters();
+    }
+
+    // Records that lose their last suggestion go back to what they were before it.
+    private function releaseSuggestedOccurrences(LocalityGroup $group): void
+    {
+        $group->occurrences()
+            ->where('georef_status', 'has_suggestion')
+            ->update(['georef_status' => DB::raw("IF(gbif_decimal_latitude IS NULL, 'ungeoreferenced', 'gbif_georeferenced')")]);
+    }
+
     private function groupData(LocalityGroup $group, int $ungeorefOffset = 0): array
     {
         // Single query: fetch up to 5000 for clustering, full cols for first 500 (map markers).
@@ -101,7 +128,8 @@ class GeorefController extends Controller
 
         // For system suggestions (no user_id), assign occurrences by proximity to each
         // suggestion's centroid — whichever suggestion is closest claims the occurrence.
-        $systemSuggestions = $suggestions->whereNull('user_id')->values();
+        $systemSuggestions = $suggestions->whereNull('user_id')
+            ->whereIn('georeference_sources', ['GBIF', 'GBIF_CONSISTENCY_CHECK'])->values();
         $systemClusterIds = [];
         if ($systemSuggestions->count() > 1) {
             foreach ($allGeorefOccurrences as $occ) {
@@ -128,7 +156,7 @@ class GeorefController extends Controller
 
         $mapped = $suggestions->map(function ($s) use ($allGeorefIds, $systemClusterIds, $userId, $myVotes) {
             if (is_null($s->user_id)) {
-                $clusterIds = $systemClusterIds[$s->id] ?? $allGeorefIds;
+                $clusterIds = $systemClusterIds[$s->id] ?? ($systemClusterIds ? [] : $allGeorefIds);
             } else {
                 $excludedIds = $s->exclusions->pluck('occurrence_id')->all();
                 $clusterIds = array_values(array_diff($allGeorefIds, $excludedIds));
@@ -1100,10 +1128,8 @@ public function next(Request $request)
             'anon_name'                   => 'nullable|string|max:255',
             'excluded_occurrence_ids'     => 'nullable|array',
             'excluded_occurrence_ids.*'   => 'integer|exists:occurrences,id',
-            'correct_suggestion_ids'      => 'nullable|array',
-            'correct_suggestion_ids.*'    => 'integer|exists:georef_suggestions,id',
             'correct_occurrence_ids'      => 'nullable|array',
-            'correct_occurrence_ids.*'    => 'integer|exists:occurrences,id',
+            'correct_occurrence_ids.*'    => 'integer',
             'similar_group_ids'           => 'nullable|array',
             'similar_group_ids.*'         => 'integer|exists:locality_groups,id',
         ]);
@@ -1114,6 +1140,9 @@ public function next(Request $request)
         if ($this->dropIfEmpty($group)) {
             return response()->json(['success' => false, 'gone' => true], 410);
         }
+
+        // Before any vote: a single vote can be enough to validate.
+        $this->markForCorrection($group, $validated['correct_occurrence_ids'] ?? []);
 
         // Replace the submitter's previous pending suggestion for this group — for authenticated
         // users, match by user_id; for anonymous users (no account), match by session, otherwise
@@ -1173,20 +1202,19 @@ public function next(Request $request)
             'georeferenced_date'       => now(),
         ]);
 
-        // Create the creator's agree validation first so exclusions can reference it
-        $creatorValidation = auth()->check()
-            ? $this->applyVote($suggestion, auth()->user(), 'agree')
-            : null;
+        // Exclusions are recorded before the creator's vote, which may validate on the spot.
+        $excluded = $validated['excluded_occurrence_ids'] ?? [];
+        $weight   = auth()->check() ? auth()->user()->getVoteWeight() : 1;
+        foreach ($excluded as $occurrenceId) {
+            $suggestion->exclusions()->create([
+                'occurrence_id' => $occurrenceId,
+                'weight'        => $weight,
+            ]);
+        }
 
-        if (!empty($validated['excluded_occurrence_ids'])) {
-            $weight = $creatorValidation ? auth()->user()->getVoteWeight() : 1;
-            foreach ($validated['excluded_occurrence_ids'] as $occurrenceId) {
-                $suggestion->exclusions()->create([
-                    'occurrence_id' => $occurrenceId,
-                    'validation_id' => $creatorValidation?->id,
-                    'weight'        => $weight,
-                ]);
-            }
+        if (auth()->check()) {
+            $creatorValidation = $this->applyVote($suggestion, auth()->user(), 'agree');
+            $suggestion->exclusions()->update(['validation_id' => $creatorValidation->id]);
         }
 
         $group->occurrences()
@@ -1202,30 +1230,6 @@ public function next(Request $request)
                 ->where('id', '!=', $suggestion->id)
                 ->get()
                 ->each(fn($other) => $this->setVote($other, auth()->user(), 'disagree', true));
-        }
-
-        // Include georef occurrences from suggestions the user chose to correct
-        if (!empty($validated['correct_suggestion_ids'])) {
-            $correctSuggestions = GeorefSuggestion::whereIn('id', $validated['correct_suggestion_ids'])
-                ->where('locality_group_id', $group->id)
-                ->with('exclusions')
-                ->get();
-            foreach ($correctSuggestions as $cs) {
-                $excludedIds = $cs->exclusions->pluck('occurrence_id')->all();
-                $group->occurrences()
-                    ->whereNotNull('gbif_decimal_latitude')
-                    ->whereNotIn('id', $excludedIds)
-                    ->whereIn('georef_status', ['gbif_georeferenced', 'gbif_reviewed'])
-                    ->update(['georef_status' => 'has_suggestion']);
-            }
-        }
-
-        // Mark specific GBIF-georeferenced occurrences as needing correction (from GBIF cards)
-        if (!empty($validated['correct_occurrence_ids'])) {
-            $group->occurrences()
-                ->whereIn('id', $validated['correct_occurrence_ids'])
-                ->whereIn('georef_status', ['gbif_georeferenced', 'gbif_reviewed'])
-                ->update(['georef_status' => 'has_suggestion']);
         }
 
         $group->recalculateCounters();
@@ -1467,7 +1471,14 @@ public function next(Request $request)
             'vote'                    => 'required|in:agree,disagree,abstain',
             'excluded_occurrence_ids' => 'nullable|array',
             'excluded_occurrence_ids.*' => 'integer',
+            'correct_occurrence_ids' => 'nullable|array',
+            'correct_occurrence_ids.*' => 'integer',
         ]);
+
+        // Ticked boxes count when agreeing as well; before the vote, which may validate.
+        if ($validated['vote'] === 'agree' && $suggestion->status === 'pending') {
+            $this->markForCorrection($suggestion->localityGroup, $validated['correct_occurrence_ids'] ?? []);
+        }
 
         if ($suggestion->validations()->where('user_id', auth()->id())->exists()) {
             return response()->json(['success' => false, 'message' => 'Already voted']);
@@ -1511,14 +1522,21 @@ public function next(Request $request)
             return response()->json(['success' => false, 'message' => 'Cannot validate your own suggestion']);
         }
 
-        if ($suggestion->validations()->where('user_id', $user->id)->exists()) {
-            return response()->json(['success' => false, 'message' => 'Already voted']);
-        }
-
         $validated = $request->validate([
             'excluded_occurrence_ids'   => 'nullable|array',
             'excluded_occurrence_ids.*' => 'integer',
+            'correct_occurrence_ids'    => 'nullable|array',
+            'correct_occurrence_ids.*'  => 'integer',
         ]);
+
+        // Ticked boxes count when agreeing as well; before the vote, which may validate.
+        if ($suggestion->status === 'pending') {
+            $this->markForCorrection($suggestion->localityGroup, $validated['correct_occurrence_ids'] ?? []);
+        }
+
+        if ($suggestion->validations()->where('user_id', $user->id)->exists()) {
+            return response()->json(['success' => false, 'message' => 'Already voted']);
+        }
 
         $validation = $this->applyVote($suggestion, $user, 'agree');
 
@@ -2220,9 +2238,7 @@ private function countryNameToIso2(): array
             ->exists();
 
         if (!$othersPending) {
-            $suggestion->localityGroup->occurrences()
-                ->where('georef_status', 'has_suggestion')
-                ->update(['georef_status' => 'ungeoreferenced']);
+            $this->releaseSuggestedOccurrences($suggestion->localityGroup);
         }
 
         $suggestion->localityGroup->recalculateCounters();
@@ -2252,18 +2268,15 @@ private function countryNameToIso2(): array
             }
         }
 
+        // Only records waiting for coordinates: those without any, and those ticked for
+        // correction ('has_suggestion'). See markForCorrection().
         $suggestion->localityGroup->occurrences()
             ->whereNotIn('id', $excludedIds)
+            ->where(fn($q) => $q->whereIn('georef_status', ['has_suggestion', 'conflicted'])
+                ->orWhere(fn($q) => $q->where('georef_status', 'ungeoreferenced')->whereNull('gbif_decimal_latitude')))
             ->update(['georef_status' => 'validated']);
 
-        // For consistency-check suggestions, mark the excluded (losing-cluster)
-        // occurrences as validated too — the correct coordinates are now known
-        // for this locality; discrepancies with GBIF are the publisher's concern.
-        if ($suggestion->georeference_sources === 'GBIF_CONSISTENCY_CHECK' && !empty($excludedIds)) {
-            $suggestion->localityGroup->occurrences()
-                ->whereIn('id', $excludedIds)
-                ->update(['georef_status' => 'validated']);
-
+        if ($suggestion->georeference_sources === 'GBIF_CONSISTENCY_CHECK') {
             $suggestion->localityGroup->update(['consistency_status' => 'resolved']);
         }
 
@@ -2364,11 +2377,8 @@ public function destroySuggestion(Request $request, GeorefSuggestion $suggestion
 
     if ($group) {
         $remainingPending = $group->suggestions()->where('status', 'pending')->count();
-        // If no pending suggestions remain, revert has_suggestion occurrences to ungeoreferenced
         if ($remainingPending === 0) {
-            $group->occurrences()
-                ->where('georef_status', 'has_suggestion')
-                ->update(['georef_status' => 'ungeoreferenced']);
+            $this->releaseSuggestedOccurrences($group);
         }
         $group->pending_count   = $remainingPending;
         $group->validated_count = $group->suggestions()->where('status', 'validated')->count();

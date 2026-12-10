@@ -69,8 +69,8 @@
     "Change password": "Changer le mot de passe",
     "Change photo": "Changer la photo",
     "Chapman AD & Wieczorek JR (2020). GBIF Secretariat. The authoritative reference.": "Chapman AD & Wieczorek JR (2020). GBIF Secretariat. La référence faisant autorité.",
-    "Check \"Correct georef. occurrences\" on at least one card to apply your correction.": "Cochez « Occurrences avec géoréf. correcte » sur au moins une fiche pour appliquer votre correction.",
-    "Check \"Correct georef. occurrences\" on at least one card to enable submit.": "Cochez « Occurrences avec géoréf. correcte » sur au moins une fiche pour activer la soumission.",
+    "Check \"Correct georef. occurrences\" on at least one card to apply your correction.": "Cochez « Corriger occurrences géoréf. » sur au moins une fiche pour appliquer votre correction.",
+    "Check \"Correct georef. occurrences\" on at least one card to enable submit.": "Cochez « Corriger occurrences géoréf. » sur au moins une fiche pour activer la soumission.",
     "Checking this will create a new pending suggestion for this location group with the same coordinates. It will need to be validated by other members before being applied to any occurrences.": "Cocher cette case créera une nouvelle suggestion en attente pour ce groupe de localités avec les mêmes coordonnées. Elle devra être validée par d'autres membres avant d'être appliquée aux occurrences.",
     "Cite": "Citer",
     "Citing the data": "Citer les données",
@@ -96,7 +96,7 @@
     "Coordinates": "Coordonnées",
     "Coordinates from GBIF": "Coordonnées issues de GBIF",
     "Copy link to this locality": "Copier le lien vers cette localité",
-    "Correct": "Correct",
+    "Correct": "Corriger",
     "Country": "Pays",
     "Country (e.g. PT)": "Pays (ex. PT)",
     "Country only": "Pays uniquement",
@@ -631,5 +631,6 @@
     "The community disagreed with your georeference at :locality": "La communauté n’est pas d’accord avec votre géoréférencement à :locality",
     "Create an account to be notified when the community validates, votes on or comments on your georeferences.": "Créez un compte pour être averti lorsque la communauté valide, vote ou commente vos géoréférencements.",
     "This list is taking too long to load right now. Please try again in a minute.": "Cette liste met trop de temps à se charger pour le moment. Réessayez dans une minute.",
-    "Your georeference could not be submitted. Please try again in a moment.": "Votre géoréférencement n'a pas pu être envoyé. Veuillez réessayer dans un instant."
+    "Your georeference could not be submitted. Please try again in a moment.": "Votre géoréférencement n'a pas pu être envoyé. Veuillez réessayer dans un instant.",
+    "Occurrences here that already have coordinates away from your point: :count. They keep their own coordinates, which is right if those are correct. Only if they are wrong, press Cancel and tick \"Correct georef. occurrences\" on a suggestion card. Press OK to submit.": "Occurrences ayant déjà des coordonnées éloignées de votre point : :count. Elles conservent leurs coordonnées, ce qui convient si celles-ci sont justes. Seulement si elles sont fausses, cliquez sur Annuler et cochez « Corriger occurrences géoréf. » sur une fiche de suggestion. Cliquez sur OK pour soumettre."
 }

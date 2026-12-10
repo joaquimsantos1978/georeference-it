@@ -645,5 +645,6 @@
     "The community disagreed with your georeference at :locality": "A comunidade discordou da sua georreferenciação em :locality",
     "Create an account to be notified when the community validates, votes on or comments on your georeferences.": "Crie uma conta para ser avisado quando a comunidade validar, votar ou comentar as suas georreferenciações.",
     "This list is taking too long to load right now. Please try again in a minute.": "Esta lista está a demorar demasiado a carregar neste momento. Tenta novamente daqui a um minuto.",
-    "Your georeference could not be submitted. Please try again in a moment.": "Não foi possível submeter a sua georreferência. Tente novamente dentro de instantes."
+    "Your georeference could not be submitted. Please try again in a moment.": "Não foi possível submeter a sua georreferência. Tente novamente dentro de instantes.",
+    "Occurrences here that already have coordinates away from your point: :count. They keep their own coordinates, which is right if those are correct. Only if they are wrong, press Cancel and tick \"Correct georef. occurrences\" on a suggestion card. Press OK to submit.": "Ocorrências que já têm coordenadas longe do seu ponto: :count. Mantêm as suas coordenadas, o que está certo se elas forem corretas. Só se estiverem erradas, carregue em Cancelar e marque \"Corrigir ocorrências georeferenciadas\" num cartão de sugestão. Carregue em OK para submeter."
 }

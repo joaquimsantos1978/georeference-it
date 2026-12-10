@@ -69,8 +69,8 @@
     "Change password": "パスワードを変更",
     "Change photo": "写真を変更",
     "Chapman AD & Wieczorek JR (2020). GBIF Secretariat. The authoritative reference.": "Chapman AD & Wieczorek JR (2020). GBIF Secretariat. 権威ある参考文献。",
-    "Check \"Correct georef. occurrences\" on at least one card to apply your correction.": "修正を適用するには、少なくとも1枚のカードで「正しいジオレフ標本」をチェックしてください。",
-    "Check \"Correct georef. occurrences\" on at least one card to enable submit.": "送信を有効にするには、少なくとも1枚のカードで「正しいジオレフ標本」をチェックしてください。",
+    "Check \"Correct georef. occurrences\" on at least one card to apply your correction.": "修正を適用するには、少なくとも1枚のカードで「修正 ジオレフ標本」をチェックしてください。",
+    "Check \"Correct georef. occurrences\" on at least one card to enable submit.": "送信を有効にするには、少なくとも1枚のカードで「修正 ジオレフ標本」をチェックしてください。",
     "Checking this will create a new pending suggestion for this location group with the same coordinates. It will need to be validated by other members before being applied to any occurrences.": "これをチェックすると、同じ座標でこの地名グループの新しい保留中の提案が作成されます。標本に適用される前に、他のメンバーによる検証が必要です。",
     "Cite": "引用",
     "Citing the data": "データの引用方法",
@@ -631,5 +631,6 @@
     "The community disagreed with your georeference at :locality": ":locality のあなたの位置情報にコミュニティが同意しませんでした",
     "Create an account to be notified when the community validates, votes on or comments on your georeferences.": "アカウントを作成すると、コミュニティがあなたの位置情報を承認・投票・コメントしたときに通知を受け取れます。",
     "This list is taking too long to load right now. Please try again in a minute.": "このリストの読み込みに時間がかかっています。1分後にもう一度お試しください。",
-    "Your georeference could not be submitted. Please try again in a moment.": "ジオリファレンスを送信できませんでした。しばらくしてからもう一度お試しください。"
+    "Your georeference could not be submitted. Please try again in a moment.": "ジオリファレンスを送信できませんでした。しばらくしてからもう一度お試しください。",
+    "Occurrences here that already have coordinates away from your point: :count. They keep their own coordinates, which is right if those are correct. Only if they are wrong, press Cancel and tick \"Correct georef. occurrences\" on a suggestion card. Press OK to submit.": "指定した地点から離れた座標を持つ標本：:count件。これらは元の座標のままになります（その座標が正しければ問題ありません）。誤っている場合のみ「キャンセル」を押し、提案カードの「修正 ジオレフ標本」にチェックを入れてください。送信するには「OK」を押してください。"
 }

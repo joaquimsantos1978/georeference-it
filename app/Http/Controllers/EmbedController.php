@@ -38,14 +38,9 @@ class EmbedController extends Controller
             'gbif_reviewed'      => 'GBIF reviewed',
         ];
 
-        $hasSuggestion = $georef['sources'] !== null && $georef['sources'] !== 'GBIF';
-        $displayStatus = ($o->georef_status === 'gbif_georeferenced' && $hasSuggestion)
-            ? 'has_suggestion'
-            : $o->georef_status;
-
         return [
-            'georef_status'                 => $displayStatus,
-            'status_label'                  => $statusLabels[$displayStatus] ?? $displayStatus,
+            'georef_status'                 => $o->georef_status,
+            'status_label'                  => $statusLabels[$o->georef_status] ?? $o->georef_status,
             'decimalLatitude'               => $georef['lat'],
             'decimalLongitude'              => $georef['lng'],
             'coordinateUncertaintyInMeters' => $georef['uncertainty'],
@@ -62,7 +57,8 @@ class EmbedController extends Controller
 
     private function resolveGeoref(Occurrence $o): array
     {
-        if (in_array($o->georef_status, ['validated', 'has_suggestion', 'conflicted', 'gbif_georeferenced'])) {
+        // Not 'gbif_georeferenced': those keep their GBIF coordinates until marked for correction.
+        if (in_array($o->georef_status, ['validated', 'has_suggestion', 'conflicted'])) {
             $suggestion = GeorefSuggestion::where('locality_group_id', $o->locality_group_id)
                 ->whereNotNull('decimal_latitude')
                 ->where(function ($q) {

@@ -1814,9 +1814,11 @@ function updateSubmitBtn() {
     var voteableIds = _currentSuggestions.filter(function(s){ return !s.is_own; }).map(function(s){ return s.id; });
     var allVoted = voteableIds.length > 0 && voteableIds.every(function(id){ return pendingVotes[id]; });
     var hasPoint = !!marker;
-    var hasDisagree = Object.values(pendingVotes).some(function(v){ return v === 'disagree'; });
-    var hasCorrection = !_isAllGeoref || _correctGbifOccurrenceIds.size > 0 || _correctSuggestionIds.size > 0 || hasDisagree;
-    var enabled = ((georefMode === 'vote' && allVoted) || (georefMode === 'new' && hasPoint)) && hasCorrection;
+    // A new point in a group where everything already has coordinates would apply to nothing
+    // unless something is ticked. Votes stand on their own.
+    var voting = georefMode === 'vote' && allVoted;
+    var hasCorrection = voting || !_isAllGeoref || _correctGbifOccurrenceIds.size > 0 || _correctSuggestionIds.size > 0;
+    var enabled = voting || (georefMode === 'new' && hasPoint && hasCorrection);
     var btn = document.getElementById('submit-btn');
     btn.disabled = !enabled;
     btn.title = (!enabled && _isAllGeoref && !hasCorrection)
@@ -1827,6 +1829,38 @@ function updateSubmitBtn() {
     var ms = document.getElementById('mob-submit-btn'); if(ms){ ms.disabled=!enabled; ms.style.opacity=enabled?'1':'0.4'; }
 }
 
+// The records the user ticked: the GBIF cards' boxes, plus the cluster of each ticked
+// suggestion card. Only these take the new georeference over their own GBIF coordinates.
+function correctionIds() {
+    var ids = new Set(_correctGbifOccurrenceIds);
+    _correctSuggestionIds.forEach(function(sid){
+        var s = _currentSuggestions.find(function(x){ return x.id == sid; });
+        if (s && s.cluster_occurrence_ids) s.cluster_occurrence_ids.forEach(function(i){ ids.add(i); });
+    });
+    return Array.from(ids);
+}
+
+// In a group that also has records without coordinates, Submit is enabled with no
+// "Correct georef. occurrences" box ticked, and the box is easy to miss. Ask before leaving
+// records that sit elsewhere untouched. Returns false to cancel the submission.
+function confirmUncorrected(pos) {
+    if (_isAllGeoref || _correctSuggestionIds.size > 0 || _correctGbifOccurrenceIds.size > 0) return true;
+    var box = document.querySelector('input[id^="correct-chk-"]');
+    if (!box) return true;
+    var radius = Math.max(parseFloat(document.getElementById('uncertainty-input').value) || 1000, 100);
+    var away = (window._georefOccurrences || []).filter(function(o){
+        return o.georef_status === 'gbif_georeferenced'
+            && o.gbif_decimal_latitude
+            && map.distance(pos, [parseFloat(o.gbif_decimal_latitude), parseFloat(o.gbif_decimal_longitude)]) > radius;
+    }).length;
+    if (!away) return true;
+    if (confirm({!! json_encode(__('Occurrences here that already have coordinates away from your point: :count. They keep their own coordinates, which is right if those are correct. Only if they are wrong, press Cancel and tick "Correct georef. occurrences" on a suggestion card. Press OK to submit.')) !!}.replace(':count', away))) return true;
+    var label = box.closest('label');
+    label.scrollIntoView({behavior: 'smooth', block: 'center'});
+    label.style.outline = '2px solid #f59e0b';
+    setTimeout(function(){ label.style.outline = ''; }, 4000);
+    return false;
+}
 function initVotingMode(suggestions) {
     _currentSuggestions = suggestions || [];
     pendingVotes = {};
@@ -1877,23 +1911,6 @@ function renderVoteButtonStates() {
             agreeBtn.style.color         = vote === 'agree'    ? '#ffffff' : '#16a34a';
             disagreeBtn.style.background = vote === 'disagree' ? '#ef4444' : '#fff1f2';
             disagreeBtn.style.color      = vote === 'disagree' ? '#ffffff' : '#ef4444';
-        }
-        // Agreeing with a suggestion implies its already-clustered occurrences are marked
-        // validated too — their coordinates don't change either way (they already match this
-        // suggestion), so the choice is moot once agreed. Hide the checkbox instead of showing
-        // a locked, pre-checked box that has nothing left to decide.
-        var correctChk = document.getElementById('correct-chk-'+s.id);
-        var correctLabel = document.getElementById('correct-label-'+s.id);
-        if (correctChk) {
-            if (vote === 'agree') {
-                correctChk.checked = true;
-                _correctSuggestionIds.add(s.id);
-                if (correctLabel) correctLabel.style.display = 'none';
-            } else {
-                correctChk.checked = false;
-                _correctSuggestionIds.delete(s.id);
-                if (correctLabel) correctLabel.style.display = 'flex';
-            }
         }
     });
     updateSubmitBtn();
@@ -2698,6 +2715,7 @@ function updateHistoryNav() {
         _correctSuggestionIds = new Set();
         _correctGbifOccurrenceIds = new Set();
         _isAllGeoref = (ungeorefTotal === 0 && georefOccurrences.length > 0);
+        window._georefOccurrences = georefOccurrences;
         // Visible while the group still has occurrences that could receive a
         // georeference, OR already has some marked not-georeferenceable (so it can be
         // undone). Guarded: if the page's cached view predates this button, a hard
@@ -3109,6 +3127,8 @@ function _bboxStale() { return _bboxGen !== window._groupBBoxGen; }
             }
         }
 
+        if (georefMode==='new' && marker && !confirmUncorrected(marker.getLatLng())) return;
+
         btn.disabled=true;
         btn.innerHTML='<svg class="animate-spin inline w-4 h-4 mr-1" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"></path></svg>{{ __("Submitting...") }}';
 
@@ -3118,12 +3138,7 @@ function _bboxStale() { return _bboxGen !== window._groupBBoxGen; }
             var hasCompeting = _currentSuggestions.length > 1;
             var url = (vote==='agree' && hasCompeting) ? APP_URL+'/georef/agree-with/'+id : APP_URL+'/georef/validate/'+id;
             var bodyObj = (vote==='agree' && hasCompeting) ? {} : {vote: vote};
-            if (vote === 'agree') {
-                var sug = _currentSuggestions.find(function(s){ return s.id == id; });
-                if (sug && sug.cluster_occurrence_ids && sug.cluster_occurrence_ids.length > 0 && !_correctSuggestionIds.has(parseInt(id))) {
-                    bodyObj.excluded_occurrence_ids = sug.cluster_occurrence_ids;
-                }
-            }
+            if (vote === 'agree') bodyObj.correct_occurrence_ids = correctionIds();
             return fetch(url,{method:'POST',headers:{'X-CSRF-TOKEN':CSRF,'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify(bodyObj)});
         });
 
@@ -3133,7 +3148,7 @@ function _bboxStale() { return _bboxGen !== window._groupBBoxGen; }
             if(georefMode==='new' && marker){
                 var excl=Array.from(document.querySelectorAll('.occurrence-checkbox:not(:checked)')).map(function(c){return c.value;});
                 return fetch(APP_URL+'/georef/submit',{method:'POST',headers:{'X-CSRF-TOKEN':CSRF,'Content-Type':'application/json','Accept':'application/json'},
-                    body:JSON.stringify({locality_group_id:currentGroup.id,decimal_latitude:document.getElementById('lat-input').value,decimal_longitude:document.getElementById('lng-input').value,coordinate_uncertainty_m:document.getElementById('uncertainty-input').value,georeference_remarks:document.getElementById('remarks-input').value,anon_name:document.getElementById('anon-name')?document.getElementById('anon-name').value:null,excluded_occurrence_ids:excl,correct_suggestion_ids:Array.from(_correctSuggestionIds),correct_occurrence_ids:Array.from(_correctGbifOccurrenceIds),similar_group_ids:simIds})})
+                    body:JSON.stringify({locality_group_id:currentGroup.id,decimal_latitude:document.getElementById('lat-input').value,decimal_longitude:document.getElementById('lng-input').value,coordinate_uncertainty_m:document.getElementById('uncertainty-input').value,georeference_remarks:document.getElementById('remarks-input').value,anon_name:document.getElementById('anon-name')?document.getElementById('anon-name').value:null,excluded_occurrence_ids:excl,correct_occurrence_ids:correctionIds(),similar_group_ids:simIds})})
                     .then(r=>r.json());
             }
             // If voted Agree on an existing suggestion and similars are checked, propagate to similars only

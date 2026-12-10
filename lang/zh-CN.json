@@ -96,7 +96,7 @@
     "Coordinates": "坐标",
     "Coordinates from GBIF": "来自 GBIF 的坐标",
     "Copy link to this locality": "复制该地点的链接",
-    "Correct": "正确",
+    "Correct": "更正",
     "Country": "国家",
     "Country (e.g. PT)": "国家（如：PT）",
     "Country only": "仅国家级",
@@ -631,5 +631,6 @@
     "The community disagreed with your georeference at :locality": "社区不认同您在 :locality 的地理定位",
     "Create an account to be notified when the community validates, votes on or comments on your georeferences.": "创建账户，当社区验证、投票或评论您的地理定位时即可收到通知。",
     "This list is taking too long to load right now. Please try again in a minute.": "此列表目前加载时间过长，请一分钟后重试。",
-    "Your georeference could not be submitted. Please try again in a moment.": "无法提交您的地理配准。请稍后重试。"
+    "Your georeference could not be submitted. Please try again in a moment.": "无法提交您的地理配准。请稍后重试。",
+    "Occurrences here that already have coordinates away from your point: :count. They keep their own coordinates, which is right if those are correct. Only if they are wrong, press Cancel and tick \"Correct georef. occurrences\" on a suggestion card. Press OK to submit.": "坐标远离您所选点的记录：:count 条。它们将保留自己的坐标；如果这些坐标正确，这样即可。只有当它们有误时，才请点击“取消”，并在某张建议卡片上勾选“更正已标注的记录”。点击“确定”提交。"
 }

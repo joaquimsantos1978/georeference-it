@@ -631,5 +631,6 @@
     "The community disagreed with your georeference at :locality": "Спільнота не погодилася з вашою геопривʼязкою в :locality",
     "Create an account to be notified when the community validates, votes on or comments on your georeferences.": "Створіть обліковий запис, щоб отримувати сповіщення, коли спільнота підтвердить, оцінить або прокоментує ваші геопривʼязки.",
     "This list is taking too long to load right now. Please try again in a minute.": "Цей список зараз завантажується надто довго. Спробуйте ще раз за хвилину.",
-    "Your georeference could not be submitted. Please try again in a moment.": "Не вдалося надіслати вашу геоприв’язку. Спробуйте ще раз за мить."
+    "Your georeference could not be submitted. Please try again in a moment.": "Не вдалося надіслати вашу геоприв’язку. Спробуйте ще раз за мить.",
+    "Occurrences here that already have coordinates away from your point: :count. They keep their own coordinates, which is right if those are correct. Only if they are wrong, press Cancel and tick \"Correct georef. occurrences\" on a suggestion card. Press OK to submit.": "Знахідки з координатами далеко від вашої точки: :count. Вони збережуть свої координати — це правильно, якщо ті точні. Лише якщо вони помилкові, натисніть «Скасувати» й позначте «Виправити геоприв'яз. знахідки» на картці пропозиції. Натисніть «OK», щоб надіслати."
 }

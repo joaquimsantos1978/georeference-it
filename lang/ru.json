@@ -69,8 +69,8 @@
     "Change password": "Изменить пароль",
     "Change photo": "Изменить фото",
     "Chapman AD & Wieczorek JR (2020). GBIF Secretariat. The authoritative reference.": "Chapman AD & Wieczorek JR (2020). GBIF Secretariat. Авторитетный источник.",
-    "Check \"Correct georef. occurrences\" on at least one card to apply your correction.": "Отметьте «Верные геопривязки» хотя бы на одной карточке, чтобы применить исправление.",
-    "Check \"Correct georef. occurrences\" on at least one card to enable submit.": "Отметьте «Верные геопривязки» хотя бы на одной карточке, чтобы включить отправку.",
+    "Check \"Correct georef. occurrences\" on at least one card to apply your correction.": "Отметьте «Исправить геопривяз. находок» хотя бы на одной карточке, чтобы применить исправление.",
+    "Check \"Correct georef. occurrences\" on at least one card to enable submit.": "Отметьте «Исправить геопривяз. находок» хотя бы на одной карточке, чтобы включить отправку.",
     "Checking this will create a new pending suggestion for this location group with the same coordinates. It will need to be validated by other members before being applied to any occurrences.": "Если отметить этот пункт, будет создано новое предложение для этой группы местонахождений с теми же координатами. Оно должно быть подтверждено другими участниками, прежде чем будет применено к находкам.",
     "Cite": "Цитировать",
     "Citing the data": "Цитирование данных",
@@ -96,7 +96,7 @@
     "Coordinates": "Координаты",
     "Coordinates from GBIF": "Координаты из GBIF",
     "Copy link to this locality": "Скопировать ссылку на это местонахождение",
-    "Correct": "Верно",
+    "Correct": "Исправить",
     "Country": "Страна",
     "Country (e.g. PT)": "Страна (напр. PT)",
     "Country only": "Только страна",
@@ -631,5 +631,6 @@
     "The community disagreed with your georeference at :locality": "Сообщество не согласилось с вашей геопривязкой в :locality",
     "Create an account to be notified when the community validates, votes on or comments on your georeferences.": "Создайте учётную запись, чтобы получать уведомления, когда сообщество подтвердит, оценит или прокомментирует ваши геопривязки.",
     "This list is taking too long to load right now. Please try again in a minute.": "Этот список сейчас загружается слишком долго. Повторите попытку через минуту.",
-    "Your georeference could not be submitted. Please try again in a moment.": "Не удалось отправить вашу геопривязку. Повторите попытку через некоторое время."
+    "Your georeference could not be submitted. Please try again in a moment.": "Не удалось отправить вашу геопривязку. Повторите попытку через некоторое время.",
+    "Occurrences here that already have coordinates away from your point: :count. They keep their own coordinates, which is right if those are correct. Only if they are wrong, press Cancel and tick \"Correct georef. occurrences\" on a suggestion card. Press OK to submit.": "Находки с координатами далеко от вашей точки: :count. Они сохранят свои координаты — это правильно, если координаты верны. Только если они ошибочны, нажмите «Отмена» и отметьте «Исправить геопривяз. находок» на карточке предложения. Нажмите «ОК», чтобы отправить."
 }

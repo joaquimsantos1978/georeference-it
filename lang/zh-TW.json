@@ -69,8 +69,8 @@
     "Change password": "變更密碼",
     "Change photo": "變更照片",
     "Chapman AD & Wieczorek JR (2020). GBIF Secretariat. The authoritative reference.": "Chapman AD & Wieczorek JR (2020). GBIF Secretariat. 權威參考文獻。",
-    "Check \"Correct georef. occurrences\" on at least one card to apply your correction.": "請至少在一張卡片上勾選「正確的地理參照記錄」以套用您的修正。",
-    "Check \"Correct georef. occurrences\" on at least one card to enable submit.": "請至少在一張卡片上勾選「正確的地理參照記錄」以啟用送出按鈕。",
+    "Check \"Correct georef. occurrences\" on at least one card to apply your correction.": "請至少在一張卡片上勾選「更正地理參照記錄」以套用您的修正。",
+    "Check \"Correct georef. occurrences\" on at least one card to enable submit.": "請至少在一張卡片上勾選「更正地理參照記錄」以啟用送出按鈕。",
     "Checking this will create a new pending suggestion for this location group with the same coordinates. It will need to be validated by other members before being applied to any occurrences.": "勾選此項將為此地點群組建立一個具有相同座標的新待審建議。需經其他成員驗證後才會套用至任何記錄。",
     "Cite": "引用",
     "Citing the data": "資料引用方式",
@@ -96,7 +96,7 @@
     "Coordinates": "座標",
     "Coordinates from GBIF": "來自 GBIF 的座標",
     "Copy link to this locality": "複製此地點的連結",
-    "Correct": "正確",
+    "Correct": "更正",
     "Country": "國家",
     "Country (e.g. PT)": "國家（例如 PT）",
     "Country only": "僅限國家層級",
@@ -631,5 +631,6 @@
     "The community disagreed with your georeference at :locality": "社群不認同您在 :locality 的地理定位",
     "Create an account to be notified when the community validates, votes on or comments on your georeferences.": "建立帳戶，當社群驗證、投票或評論您的地理定位時即可收到通知。",
     "This list is taking too long to load right now. Please try again in a minute.": "此清單目前載入時間過長，請一分鐘後再試。",
-    "Your georeference could not be submitted. Please try again in a moment.": "無法提交您的地理定位。請稍後再試。"
+    "Your georeference could not be submitted. Please try again in a moment.": "無法提交您的地理定位。請稍後再試。",
+    "Occurrences here that already have coordinates away from your point: :count. They keep their own coordinates, which is right if those are correct. Only if they are wrong, press Cancel and tick \"Correct georef. occurrences\" on a suggestion card. Press OK to submit.": "座標遠離您所選點的記錄：:count 筆。它們將保留自己的座標；若這些座標正確，這樣即可。只有當它們有誤時，才請按「取消」，並在任一建議卡片上勾選「更正地理參照記錄」。按「確定」送出。"
 }

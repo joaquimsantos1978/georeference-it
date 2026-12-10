@@ -44,6 +44,15 @@ class OccurrenceController extends Controller
     // 500 so every requested record fits on page 1.
     private const MAX_OCCURRENCE_IDS = 200;
 
+    // Records that are given a suggestion's coordinates. 'gbif_georeferenced' is deliberately
+    // not here: a record with GBIF coordinates only takes a suggestion once someone marks it
+    // for correction, which moves it to 'has_suggestion'.
+    private const SUGGESTION_STATUSES = ['validated', 'has_suggestion', 'conflicted'];
+
+    // Sources of suggestions computed automatically from coordinates that already existed,
+    // one per cluster. Anything else without a user was typed by an anonymous visitor.
+    private const AUTOMATIC_SOURCES = ['GBIF', 'GBIF_CONSISTENCY_CHECK'];
+
     private const VERIFICATION_STATUS = [
         'validated'          => 'verified by contributor',
         'has_suggestion'     => 'requires verification',
@@ -431,7 +440,7 @@ class OccurrenceController extends Controller
         $this->clusterCache = [];
 
         $groupIds = collect($occurrences)
-            ->filter(fn($o) => in_array($o->georef_status, ['validated', 'has_suggestion', 'conflicted', 'gbif_georeferenced']))
+            ->filter(fn($o) => in_array($o->georef_status, self::SUGGESTION_STATUSES))
             ->pluck('locality_group_id')
             ->filter()
             ->unique()
@@ -480,14 +489,14 @@ class OccurrenceController extends Controller
         }
 
         // When the winner is a pending system suggestion and the group has several of them,
-        // they are GBIF_CONSISTENCY_CHECK's competing clusters (one per cluster of the group's
+        // they are competing clusters (one per cluster of the group's
         // occurrences, see GbifService::checkConsistency()) — not alternatives for the whole
         // group. The "winner" among them is arbitrary (ties at 0 votes), so keep all of them
         // and let resolveGeoref() pick the cluster each occurrence actually belongs to.
         $systemGroupIds = $suggestions
             // (user_id alone isn't enough: anonymous visitors' suggestions have none either.)
             ->filter(fn($s) => $s->status === 'pending' && $s->user_id === null
-                && $s->georeference_sources === 'GBIF_CONSISTENCY_CHECK')
+                && in_array($s->georeference_sources, self::AUTOMATIC_SOURCES, true))
             ->pluck('locality_group_id')
             ->all();
 
@@ -495,7 +504,7 @@ class OccurrenceController extends Controller
             GeorefSuggestion::whereIn('locality_group_id', $systemGroupIds)
                 ->where('status', 'pending')
                 ->whereNull('user_id')
-                ->where('georeference_sources', 'GBIF_CONSISTENCY_CHECK')
+                ->whereIn('georeference_sources', self::AUTOMATIC_SOURCES)
                 ->whereNotNull('decimal_latitude')
                 ->get()
                 ->groupBy('locality_group_id')
@@ -555,7 +564,7 @@ class OccurrenceController extends Controller
 
         // No user: either computed automatically from coordinates that already existed
         // (system), or submitted by a visitor without an account, who may have typed a name.
-        if (in_array($suggestion->georeference_sources, ['GBIF', 'GBIF_CONSISTENCY_CHECK'], true)) {
+        if (in_array($suggestion->georeference_sources, self::AUTOMATIC_SOURCES, true)) {
             return 'georeference.it system';
         }
 
@@ -564,7 +573,7 @@ class OccurrenceController extends Controller
 
     private function resolveGeoref(Occurrence $o): array
     {
-        if (in_array($o->georef_status, ['validated', 'has_suggestion', 'conflicted', 'gbif_georeferenced'])) {
+        if (in_array($o->georef_status, self::SUGGESTION_STATUSES)) {
             $suggestion = $this->suggestionCache[$o->locality_group_id] ?? null;
 
             if ($suggestion && isset($this->clusterCache[$o->locality_group_id])) {
