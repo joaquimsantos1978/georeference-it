@@ -677,7 +677,15 @@
                     .use-similar-btn   { background: #1f2937; }
                     .panel-input { color: #f9fafb; background: #1f2937; border-color: #374151; }
                     #focus-dropdown { background: #1f2937; border-color: #374151; color: #f9fafb; }
+                    #area-dialog { background: #111827; color: #f9fafb; border-color: #374151; }
                 }
+                /* Out-of-area warning. margin:auto restores the centring Tailwind's reset removes. */
+                #area-dialog { margin:auto; width:min(92vw,420px); padding:16px; font-size:13px; border:1px solid #e5e7eb; border-radius:12px; }
+                #area-dialog::backdrop { background: rgba(0,0,0,0.55); }
+                #area-dialog label { display:block; margin:12px 0 4px; font-size:11px; color:#9ca3af; }
+                #area-dialog textarea { width:100%; border:1px solid #d1d5db; border-radius:8px; padding:6px 8px; font-size:12px; }
+                #area-dialog button { padding:6px 14px; font-size:12px; border:1px solid #9ca3af; border-radius:8px; cursor:pointer; }
+                #area-dialog #area-dialog-ok { background:#16a34a; border-color:#16a34a; color:#fff; }
                 </style>
                 <p id="map-click-hint" class="text-xs text-gray-400 mb-3 mt-0" style="display:none;">{{ __('Click on the map to place a point. Drag to adjust.') }}</p>
                 <form id="georef-form" class="space-y-2">
@@ -772,6 +780,17 @@
             <button onclick="tutEnd();videoOpen()" style="display:block;width:100%;margin-top:4px;font-size:11px;color:#16a34a;background:none;border:none;cursor:pointer;text-align:center;padding:4px 0;">▶ {{ __('Watch video tutorial') }}</button>
         </div>
     </div>
+
+    {{-- Out-of-area warning, see askAreaRemark() --}}
+    <dialog id="area-dialog">
+        <p id="area-dialog-msg"></p>
+        <label for="area-dialog-text">{{ __('Remarks') }}</label>
+        <textarea id="area-dialog-text" rows="3" maxlength="1000" class="panel-input"></textarea>
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">
+            <button type="button" id="area-dialog-cancel">{{ __('Cancel') }}</button>
+            <button type="button" id="area-dialog-ok">{{ __('Submit') }}</button>
+        </div>
+    </dialog>
 
     {{-- Video modal --}}
     <div id="video-modal" onclick="if(event.target===this)videoClose()" style="display:none;position:fixed;inset:0;z-index:2000;background:rgba(0,0,0,0.75);align-items:center;justify-content:center;padding:16px;">
@@ -3105,25 +3124,88 @@ function _bboxStale() { return _bboxGen !== window._groupBBoxGen; }
         if (window._groupMunicipalityBBox && outside(window._groupMunicipalityBBox, 0.8, 0.15)) return 'municipality';
         return null;
     }
-    document.getElementById('submit-btn').addEventListener('click',function(){
-        if(!currentGroup)return;
-        var btn=this;
+    // An area name without the words that vary between sources ("Dept. du Sud" = "Sud Department").
+    function plainAreaName(name) {
+        return String(name||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'')
+            .replace(/\b(department|departement|dept|province|district|county|state|region|of|the|du|de)\b/g,' ')
+            .replace(/[.,'’]/g,' ').replace(/\s+/g,' ').trim();
+    }
 
-        if (georefMode==='new' && marker) {
+    // The point is outside the area the locality record names. Rather than demanding that remarks
+    // be typed, offer one describing the mismatch: editable, and may be cleared. It is stored with
+    // the georeference, so it is written in English whatever the interface language.
+    function askAreaRemark(level, pos, message, onSubmit) {
+        var dlg = document.getElementById('area-dialog');
+        var text = document.getElementById('area-dialog-text');
+        var county = currentGroup.county, state = currentGroup.state_province, muni = currentGroup.municipality;
+        var cc = (currentGroup.country_code||'').toUpperCase();
+        var recorded;
+        if (level==='country') {
+            var countryName = cc;
+            try { countryName = new Intl.DisplayNames(['en'], {type:'region'}).of(cc); } catch (e) {}
+            recorded = 'country ' + countryName;
+        } else if (level==='municipality') {
+            recorded = 'municipality ' + muni;
+        } else {
+            recorded = [county ? 'county ' + county : '', state ? 'state/province ' + state : ''].filter(Boolean).join(', ');
+        }
+        var prefix = 'Locality record says ' + recorded + '; the georeferenced point ';
+        var edited = false;
+        var token = dlg._token = (dlg._token||0) + 1;
+
+        text.value = prefix + 'falls outside it.';
+        text.oninput = function(){ edited = true; };
+        document.getElementById('area-dialog-msg').textContent = message;
+        document.getElementById('area-dialog-cancel').onclick = function(){ dlg.close(); };
+        document.getElementById('area-dialog-ok').onclick = function(){
+            document.getElementById('remarks-input').value = text.value.trim();
+            dlg.close();
+            onSubmit();
+        };
+        dlg.showModal();
+
+        // Name the place where the point actually is, unless the text was edited meanwhile.
+        fetch('https://nominatim.openstreetmap.org/reverse?format=json&zoom=10&accept-language=en&lat='+pos.lat+'&lon='+pos.lng)
+            .then(r=>r.json()).then(function(res){
+                var a = res.address;
+                if (!a || token !== dlg._token || edited || !dlg.open) return;
+                var region = a.state || a.state_district || a.region;
+                var place = a.city || a.town || a.village || a.municipality || a.hamlet;
+                var found, sameName;
+                if (level==='country') {
+                    found = [region, a.country];
+                    sameName = (a.country_code||'').toUpperCase() === cc;
+                } else if (level==='municipality') {
+                    found = [place, region];
+                    sameName = plainAreaName(place) === plainAreaName(muni);
+                } else {
+                    found = [county ? a.county : '', region];
+                    sameName = county ? plainAreaName(a.county) === plainAreaName(county)
+                                      : plainAreaName(region) === plainAreaName(state);
+                }
+                // Same name as the record: the area we compared against was looked up wrongly,
+                // so there is no mismatch to describe.
+                if (sameName) { text.value = ''; return; }
+                found = found.filter(Boolean).join(', ');
+                if (found) text.value = (prefix + 'is in ' + found + '.').slice(0, 1000);
+            }).catch(function(){});
+    }
+
+    document.getElementById('submit-btn').addEventListener('click',function(){ submitGeoref(this, false); });
+    function submitGeoref(btn, areaChecked){
+        if(!currentGroup)return;
+
+        if (!areaChecked && georefMode==='new' && marker) {
             var pos=marker.getLatLng();
             var farLevel = checkOutOfArea(pos.lat, pos.lng);
-            if (farLevel) {
-                var remarksVal = document.getElementById('remarks-input').value.trim();
+            if (farLevel && !document.getElementById('remarks-input').value.trim()) {
                 var msg = farLevel==='country'
                     ? {!! json_encode(__('This point looks far outside the expected country. Please double-check the coordinates, or explain in Remarks if the locality description is misleading.')) !!}
                     : farLevel==='admin'
                     ? {!! json_encode(__('This point looks far outside the expected area (county/state). Please double-check the coordinates, or explain in Remarks if the locality description is misleading.')) !!}
                     : {!! json_encode(__('This point looks far outside the expected municipality. Please double-check the coordinates, or explain in Remarks if the locality description is misleading.')) !!};
-                if (!remarksVal) {
-                    alert(msg);
-                    document.getElementById('remarks-input').focus();
-                    return;
-                }
+                askAreaRemark(farLevel, pos, msg, function(){ submitGeoref(btn, true); });
+                return;
             }
         }
 
@@ -3175,7 +3257,7 @@ function _bboxStale() { return _bboxGen !== window._groupBBoxGen; }
             btn.disabled=false;
             alert({!! json_encode(__('Your georeference could not be submitted. Please try again in a moment.')) !!});
         }
-    });
+    }
 document.getElementById('skip-btn').addEventListener('click', loadNextGroup);
 document.getElementById('hist-prev').addEventListener('click', function(e) {
     e.stopPropagation();
