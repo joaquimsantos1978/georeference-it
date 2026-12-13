@@ -39,14 +39,11 @@ class DatasetController extends Controller
         }
 
         if ($country) {
-            // Filter by country requires joining occurrences — only used when country filter active
-            $keysInCountry = DB::table('occurrences')
-                ->whereNull('deleted_at')
-                ->where('country_code', $country)
-                ->whereNotNull('dataset_key')
-                ->distinct()
-                ->pluck('dataset_key');
-            $query->whereIn('datasets.key', $keysInCountry);
+            // dataset_countries is rebuilt with the stats (see GbifSyncDatasets); asking
+            // `occurrences` directly is too slow for a web request.
+            $query->whereIn('datasets.key', DB::table('dataset_countries')
+                ->select('dataset_key')
+                ->where('country_code', strtoupper($country)));
         }
 
         if ($request->boolean('csv')) {

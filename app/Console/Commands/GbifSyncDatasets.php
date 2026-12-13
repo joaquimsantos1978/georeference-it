@@ -89,19 +89,37 @@ class GbifSyncDatasets extends Command
         // exceeded" on unrelated georef submissions (an UPDATE on any row still read-locked
         // by the scan has to wait) both times this ran. A plain SELECT here takes no locks at
         // all; the per-dataset upsert loop below only ever locks one row at a time, briefly.
+        //
+        // The scan groups by (dataset, country) so the same pass also yields the countries each
+        // dataset has records in (dataset_countries), which the datasets page and API filter on.
+        // The outer query folds the countries back to one row per dataset. A dataset has well
+        // under 250 countries, so GROUP_CONCAT's default 1024-byte limit is not a concern.
         $rows = DB::select("
             SELECT
-                dataset_key AS `key`,
+                `key`,
                 MAX(institution_code) AS institution_code,
                 MAX(collection_code) AS collection_code,
-                COUNT(*) AS total,
-                SUM(georef_status != 'ungeoreferenced') AS georeferenced,
-                SUM(georef_status = 'validated') AS validated,
-                SUM(georef_status = 'ungeoreferenced') AS ungeoreferenced
-            FROM occurrences
-            WHERE dataset_key IS NOT NULL
-              AND deleted_at IS NULL
-            GROUP BY dataset_key
+                SUM(total) AS total,
+                SUM(georeferenced) AS georeferenced,
+                SUM(validated) AS validated,
+                SUM(ungeoreferenced) AS ungeoreferenced,
+                GROUP_CONCAT(country_code) AS countries
+            FROM (
+                SELECT
+                    dataset_key AS `key`,
+                    country_code,
+                    MAX(institution_code) AS institution_code,
+                    MAX(collection_code) AS collection_code,
+                    COUNT(*) AS total,
+                    SUM(georef_status != 'ungeoreferenced') AS georeferenced,
+                    SUM(georef_status = 'validated') AS validated,
+                    SUM(georef_status = 'ungeoreferenced') AS ungeoreferenced
+                FROM occurrences
+                WHERE dataset_key IS NOT NULL
+                  AND deleted_at IS NULL
+                GROUP BY dataset_key, country_code
+            ) per_country
+            GROUP BY `key`
         ");
 
         $now = now();
@@ -124,5 +142,30 @@ class GbifSyncDatasets extends Command
         }
 
         $this->info('Stats updated for ' . count($rows) . ' datasets.');
+
+        $this->storeCountries($rows);
+    }
+
+    // Replaces dataset_countries in one transaction: readers keep seeing the previous contents
+    // until it commits.
+    private function storeCountries(array $rows): void
+    {
+        $pairs = [];
+        foreach ($rows as $row) {
+            foreach (array_unique(explode(',', (string) $row->countries)) as $code) {
+                if ($code !== '') {
+                    $pairs[] = ['country_code' => $code, 'dataset_key' => $row->key];
+                }
+            }
+        }
+
+        DB::transaction(function () use ($pairs) {
+            DB::table('dataset_countries')->delete();
+            foreach (array_chunk($pairs, 1000) as $chunk) {
+                DB::table('dataset_countries')->insert($chunk);
+            }
+        });
+
+        $this->info('Countries stored: ' . count($pairs) . ' dataset/country pairs.');
     }
 }

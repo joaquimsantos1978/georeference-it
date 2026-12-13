@@ -40,13 +40,11 @@ class DatasetApiController extends Controller
         }
 
         if ($country) {
-            $keysInCountry = DB::table('occurrences')
-                ->whereNull('deleted_at')
-                ->where('country_code', $country)
-                ->whereNotNull('dataset_key')
-                ->distinct()
-                ->pluck('dataset_key');
-            $query->whereIn('datasets.key', $keysInCountry);
+            // dataset_countries is rebuilt with the stats (see GbifSyncDatasets); asking
+            // `occurrences` directly is too slow for a web request.
+            $query->whereIn('datasets.key', DB::table('dataset_countries')
+                ->select('dataset_key')
+                ->where('country_code', strtoupper($country)));
         }
 
         if ($institutionCode) {
