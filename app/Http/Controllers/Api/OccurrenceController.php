@@ -25,6 +25,12 @@ class OccurrenceController extends Controller
     // clusters: every pending system suggestion of the group. See preloadSuggestions().
     private array $clusterCache = [];
 
+    // Per occurrence id, the suggestions its author left it out of: it never receives those.
+    private array $excludedFrom = [];
+
+    // Per group, ranked alternatives for such records, loaded only when needed.
+    private array $candidateCache = [];
+
     // Floor for a cluster's reach: a centroid may claim an occurrence up to its own
     // coordinate_uncertainty_m away, but never less than this.
     private const MIN_CLUSTER_RADIUS_M = 1000;
@@ -438,6 +444,13 @@ class OccurrenceController extends Controller
     {
         $this->suggestionCache = [];
         $this->clusterCache = [];
+        $this->candidateCache = [];
+        $this->excludedFrom = DB::table('georef_suggestion_exclusions')
+            ->whereIn('occurrence_id', collect($occurrences)->pluck('id')->all())
+            ->get(['occurrence_id', 'suggestion_id'])
+            ->groupBy('occurrence_id')
+            ->map(fn($rows) => $rows->pluck('suggestion_id')->all())
+            ->all();
 
         $groupIds = collect($occurrences)
             ->filter(fn($o) => in_array($o->georef_status, self::SUGGESTION_STATUSES))
@@ -571,6 +584,24 @@ class OccurrenceController extends Controller
         return trim((string) $suggestion->anon_name) ?: 'georeference.it contributor';
     }
 
+    // Best of the group's other suggestions for a record left out of the one it would get.
+    // Competing clusters are skipped: which one applies was already decided above.
+    private function nextBest(int $groupId, array $excluded): ?GeorefSuggestion
+    {
+        $this->candidateCache[$groupId] ??= GeorefSuggestion::where('locality_group_id', $groupId)
+            ->whereIn('status', ['validated', 'pending'])
+            ->whereNotNull('decimal_latitude')
+            ->orderByRaw("FIELD(status, 'validated', 'pending')")
+            ->orderByDesc('total_points')
+            ->with('user:id,name,public_name,orcid')
+            ->limit(50)
+            ->get();
+
+        return $this->candidateCache[$groupId]->first(fn($s) => !in_array($s->id, $excluded)
+            && !(isset($this->clusterCache[$groupId]) && $s->status === 'pending' && $s->user_id === null
+                && in_array($s->georeference_sources, self::AUTOMATIC_SOURCES, true)));
+    }
+
     private function resolveGeoref(Occurrence $o): array
     {
         if (in_array($o->georef_status, self::SUGGESTION_STATUSES)) {
@@ -578,6 +609,11 @@ class OccurrenceController extends Controller
 
             if ($suggestion && isset($this->clusterCache[$o->locality_group_id])) {
                 $suggestion = $this->nearestCluster($o, $this->clusterCache[$o->locality_group_id]);
+            }
+
+            $excluded = $this->excludedFrom[$o->id] ?? [];
+            if ($suggestion && in_array($suggestion->id, $excluded)) {
+                $suggestion = $this->nextBest($o->locality_group_id, $excluded);
             }
 
             if ($suggestion) {

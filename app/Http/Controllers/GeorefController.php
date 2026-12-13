@@ -1202,19 +1202,14 @@ public function next(Request $request)
             'georeferenced_date'       => now(),
         ]);
 
-        // Exclusions are recorded before the creator's vote, which may validate on the spot.
-        $excluded = $validated['excluded_occurrence_ids'] ?? [];
-        $weight   = auth()->check() ? auth()->user()->getVoteWeight() : 1;
-        foreach ($excluded as $occurrenceId) {
-            $suggestion->exclusions()->create([
-                'occurrence_id' => $occurrenceId,
-                'weight'        => $weight,
-            ]);
+        // Records the author unticked never receive this suggestion, whatever the votes say.
+        // Recorded before the author's own vote, which may validate on the spot.
+        foreach ($validated['excluded_occurrence_ids'] ?? [] as $occurrenceId) {
+            $suggestion->exclusions()->create(['occurrence_id' => $occurrenceId]);
         }
 
         if (auth()->check()) {
-            $creatorValidation = $this->applyVote($suggestion, auth()->user(), 'agree');
-            $suggestion->exclusions()->update(['validation_id' => $creatorValidation->id]);
+            $this->applyVote($suggestion, auth()->user(), 'agree');
         }
 
         $group->occurrences()
@@ -1469,8 +1464,6 @@ public function next(Request $request)
 
         $validated = $request->validate([
             'vote'                    => 'required|in:agree,disagree,abstain',
-            'excluded_occurrence_ids' => 'nullable|array',
-            'excluded_occurrence_ids.*' => 'integer',
             'correct_occurrence_ids' => 'nullable|array',
             'correct_occurrence_ids.*' => 'integer',
         ]);
@@ -1488,22 +1481,7 @@ public function next(Request $request)
             return response()->json(['success' => false, 'message' => 'Cannot validate your own suggestion']);
         }
 
-        $user = auth()->user();
-        $validation = $this->applyVote($suggestion, $user, $validated['vote']);
-
-        if ($validated['vote'] === 'agree' && !empty($validated['excluded_occurrence_ids'])) {
-            $existing = $suggestion->exclusions()->pluck('occurrence_id')->all();
-            $weight = $user->getVoteWeight();
-            foreach ($validated['excluded_occurrence_ids'] as $occId) {
-                if (!in_array($occId, $existing)) {
-                    $suggestion->exclusions()->create([
-                        'occurrence_id' => $occId,
-                        'validation_id' => $validation->id,
-                        'weight'        => $weight,
-                    ]);
-                }
-            }
-        }
+        $this->applyVote($suggestion, auth()->user(), $validated['vote']);
 
         return response()->json(['success' => true]);
     }
@@ -1523,8 +1501,6 @@ public function next(Request $request)
         }
 
         $validated = $request->validate([
-            'excluded_occurrence_ids'   => 'nullable|array',
-            'excluded_occurrence_ids.*' => 'integer',
             'correct_occurrence_ids'    => 'nullable|array',
             'correct_occurrence_ids.*'  => 'integer',
         ]);
@@ -1538,21 +1514,7 @@ public function next(Request $request)
             return response()->json(['success' => false, 'message' => 'Already voted']);
         }
 
-        $validation = $this->applyVote($suggestion, $user, 'agree');
-
-        if (!empty($validated['excluded_occurrence_ids'])) {
-            $existing = $suggestion->exclusions()->pluck('occurrence_id')->all();
-            $weight = $user->getVoteWeight();
-            foreach ($validated['excluded_occurrence_ids'] as $occId) {
-                if (!in_array($occId, $existing)) {
-                    $suggestion->exclusions()->create([
-                        'occurrence_id' => $occId,
-                        'validation_id' => $validation->id,
-                        'weight'        => $weight,
-                    ]);
-                }
-            }
-        }
+        $this->applyVote($suggestion, $user, 'agree');
 
         // Auto-disagree with all other pending suggestions in the same group — including
         // ones the user already voted agree on (setVote flips that vote rather than
@@ -2250,23 +2212,7 @@ private function countryNameToIso2(): array
     {
         $suggestion->update(['status' => 'validated']);
 
-        // Weighted majority exclusion: exclude occurrence if exclude_weight > total_agree_weight / 2
-        $totalAgreeWeight = $suggestion->total_points; // already desnormalized
-        $excludedIds = [];
-
-        if ($totalAgreeWeight > 0) {
-            $excludeWeights = $suggestion->exclusions()
-                ->selectRaw('occurrence_id, SUM(weight) as exclude_weight')
-                ->groupBy('occurrence_id')
-                ->pluck('exclude_weight', 'occurrence_id')
-                ->toArray();
-
-            foreach ($excludeWeights as $occId => $excludeWeight) {
-                if ($excludeWeight * 2 > $totalAgreeWeight) {
-                    $excludedIds[] = $occId;
-                }
-            }
-        }
+        $excludedIds = $suggestion->exclusions()->pluck('occurrence_id')->all();
 
         // Only records waiting for coordinates: those without any, and those ticked for
         // correction ('has_suggestion'). See markForCorrection().

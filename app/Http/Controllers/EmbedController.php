@@ -61,6 +61,7 @@ class EmbedController extends Controller
         if (in_array($o->georef_status, ['validated', 'has_suggestion', 'conflicted'])) {
             $suggestion = GeorefSuggestion::where('locality_group_id', $o->locality_group_id)
                 ->whereNotNull('decimal_latitude')
+                ->whereDoesntHave('exclusions', fn($q) => $q->where('occurrence_id', $o->id))
                 ->where(function ($q) {
                     $q->where('status', 'validated')->orWhere('status', 'pending');
                 })

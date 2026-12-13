@@ -85,11 +85,14 @@ class GbifReconcileSuggestions extends Command
                 JOIN locality_groups lg ON lg.id = o.locality_group_id
                 SET o.georef_status = 'validated', o.updated_at = NOW()
                 WHERE o.georef_status = 'ungeoreferenced'
+                  AND o.gbif_decimal_latitude IS NULL
                   AND o.deleted_at IS NULL
                   AND o.locality_group_id BETWEEN {$from} AND {$to}
                   AND EXISTS (
                       SELECT 1 FROM georef_suggestions gs
                       WHERE gs.locality_group_id = lg.id AND gs.status = 'validated'
+                        AND NOT EXISTS (SELECT 1 FROM georef_suggestion_exclusions e
+                                        WHERE e.suggestion_id = gs.id AND e.occurrence_id = o.id)
                   )
             ");
 
@@ -100,11 +103,14 @@ class GbifReconcileSuggestions extends Command
                 UPDATE occurrences o
                 SET o.georef_status = 'has_suggestion', o.updated_at = NOW()
                 WHERE o.georef_status = 'ungeoreferenced'
+                  AND o.gbif_decimal_latitude IS NULL
                   AND o.deleted_at IS NULL
                   AND o.locality_group_id BETWEEN {$from} AND {$to}
                   AND EXISTS (
                       SELECT 1 FROM georef_suggestions gs
                       WHERE gs.locality_group_id = o.locality_group_id AND gs.status != 'rejected'
+                        AND NOT EXISTS (SELECT 1 FROM georef_suggestion_exclusions e
+                                        WHERE e.suggestion_id = gs.id AND e.occurrence_id = o.id)
                   )
             ");
 
