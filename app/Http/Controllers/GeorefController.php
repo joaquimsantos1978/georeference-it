@@ -1473,15 +1473,23 @@ public function next(Request $request)
             $this->markForCorrection($suggestion->localityGroup, $validated['correct_occurrence_ids'] ?? []);
         }
 
-        if ($suggestion->validations()->where('user_id', auth()->id())->exists()) {
-            return response()->json(['success' => false, 'message' => 'Already voted']);
-        }
-
         if ($suggestion->user_id && $suggestion->user_id === auth()->id()) {
             return response()->json(['success' => false, 'message' => 'Cannot validate your own suggestion']);
         }
 
-        $this->applyVote($suggestion, auth()->user(), $validated['vote']);
+        // Voting again: the same vote is not an error, a different one replaces it while the
+        // suggestion is still open.
+        $existing = $suggestion->validations()->where('user_id', auth()->id())->first();
+        if ($existing) {
+            if ($existing->vote === $validated['vote']) {
+                return response()->json(['success' => true]);
+            }
+            if ($validated['vote'] === 'abstain' || $suggestion->status !== 'pending') {
+                return response()->json(['success' => false, 'message' => 'Already voted']);
+            }
+        }
+
+        $this->setVote($suggestion, auth()->user(), $validated['vote']);
 
         return response()->json(['success' => true]);
     }
@@ -1510,11 +1518,15 @@ public function next(Request $request)
             $this->markForCorrection($suggestion->localityGroup, $validated['correct_occurrence_ids'] ?? []);
         }
 
-        if ($suggestion->validations()->where('user_id', $user->id)->exists()) {
+        $existing = $suggestion->validations()->where('user_id', $user->id)->first();
+        if ($existing?->vote === 'agree') {
+            return response()->json(['success' => true, 'advance' => true]);
+        }
+        if ($existing && $suggestion->status !== 'pending') {
             return response()->json(['success' => false, 'message' => 'Already voted']);
         }
 
-        $this->applyVote($suggestion, $user, 'agree');
+        $this->setVote($suggestion, $user, 'agree');
 
         // Auto-disagree with all other pending suggestions in the same group — including
         // ones the user already voted agree on (setVote flips that vote rather than
@@ -2346,9 +2358,10 @@ public function revokeValidation(Request $request, GeorefValidation $validation)
 
     $validation->delete();
 
-    // Reverse the points on the suggestion
-    if ($suggestion) {
-        $suggestion->total_points -= ($vote === 'agree' ? $points : -$points);
+    // Reverse the points on the suggestion. points_awarded is already signed; an abstention
+    // never changed the total.
+    if ($suggestion && $vote !== 'abstain') {
+        $suggestion->total_points -= $points;
         $suggestion->save();
     }
 

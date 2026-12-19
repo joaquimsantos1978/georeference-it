@@ -504,11 +504,14 @@ class OccurrenceController extends Controller
         // When the winner is a pending system suggestion and the group has several of them,
         // they are competing clusters (one per cluster of the group's
         // occurrences, see GbifService::checkConsistency()) — not alternatives for the whole
-        // group. The "winner" among them is arbitrary (ties at 0 votes), so keep all of them
-        // and let resolveGeoref() pick the cluster each occurrence actually belongs to.
+        // group. While nobody has endorsed any of them the "winner" is arbitrary (ties at 0
+        // votes), so keep all of them and let resolveGeoref() pick the cluster each occurrence
+        // actually belongs to. Once one has a positive score it applies like any other winner:
+        // proximity would pick by the record's GBIF coordinates, which may be the error being
+        // corrected.
         $systemGroupIds = $suggestions
             // (user_id alone isn't enough: anonymous visitors' suggestions have none either.)
-            ->filter(fn($s) => $s->status === 'pending' && $s->user_id === null
+            ->filter(fn($s) => $s->status === 'pending' && $s->user_id === null && $s->total_points <= 0
                 && in_array($s->georeference_sources, self::AUTOMATIC_SOURCES, true))
             ->pluck('locality_group_id')
             ->all();
@@ -543,6 +546,10 @@ class OccurrenceController extends Controller
         $bestDist = INF;
 
         foreach ($clusters as $cluster) {
+            if ($cluster->total_points < 0) {
+                continue;   // voted down
+            }
+
             $dist = $this->distanceMeters($lat, $lng, (float) $cluster->decimal_latitude, (float) $cluster->decimal_longitude);
             if ($dist < $bestDist) {
                 $bestDist = $dist;

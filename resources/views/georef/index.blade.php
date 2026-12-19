@@ -3214,17 +3214,29 @@ function _bboxStale() { return _bboxGen !== window._groupBBoxGen; }
         btn.disabled=true;
         btn.innerHTML='<svg class="animate-spin inline w-4 h-4 mr-1" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"></path></svg>{{ __("Submitting...") }}';
 
-        // Send pending votes
-        var votePromises = Object.keys(pendingVotes).map(function(id){
+        // Send the votes that are new or changed. Guests have none to send (choosing a new point
+        // marks the others as disagreed for them too), and nobody votes on their own suggestion.
+        // An unchanged agree is re-sent only to carry ticked correction boxes.
+        var voteIds = !IS_AUTH ? [] : Object.keys(pendingVotes).filter(function(id){
+            var s = _currentSuggestions.find(function(x){ return x.id == id; });
+            if (!s || s.is_own) return false;
+            return s.my_vote !== pendingVotes[id] || (pendingVotes[id] === 'agree' && correctionIds().length > 0);
+        });
+        // The agree goes last and one request at a time: /agree-with disagrees with the other
+        // suggestions itself, and in parallel the two raced to create the same vote.
+        voteIds.sort(function(a,b){ return (pendingVotes[a]==='agree') - (pendingVotes[b]==='agree'); });
+        function sendVote(id) {
             var vote = pendingVotes[id];
             var hasCompeting = _currentSuggestions.length > 1;
             var url = (vote==='agree' && hasCompeting) ? APP_URL+'/georef/agree-with/'+id : APP_URL+'/georef/validate/'+id;
             var bodyObj = (vote==='agree' && hasCompeting) ? {} : {vote: vote};
             if (vote === 'agree') bodyObj.correct_occurrence_ids = correctionIds();
-            return fetch(url,{method:'POST',headers:{'X-CSRF-TOKEN':CSRF,'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify(bodyObj)});
-        });
+            return fetch(url,{method:'POST',headers:{'X-CSRF-TOKEN':CSRF,'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify(bodyObj)})
+                .then(r=>r.json())
+                .then(function(d){ if (!d.success) throw new Error(d.message); });
+        }
 
-        Promise.all(votePromises).then(function(){
+        voteIds.reduce(function(done,id){ return done.then(function(){ return sendVote(id); }); }, Promise.resolve()).then(function(){
             var simIds=Array.from(document.querySelectorAll('.similar-group-cb:checked')).map(function(c){return parseInt(c.dataset.id,10);});
             // If new point mode and marker placed, submit georef (with similars)
             if(georefMode==='new' && marker){
