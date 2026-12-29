@@ -999,6 +999,13 @@ public function next(Request $request)
 
     public function group(Request $request, int $groupId)
     {
+        // This is the page's data endpoint, but comment e-mails used to link to it: a person
+        // opening it in a browser is sent to the page itself. (The page's own fetch() asks for
+        // JSON, and other clients do not ask for HTML.)
+        if (str_contains((string) $request->header('Accept'), 'text/html')) {
+            return redirect()->route('georef.index', ['group' => $groupId]);
+        }
+
         session()->save(); // release session lock before heavy DB work
         $group = LocalityGroup::findOrFail($groupId);
         if ($this->dropIfEmpty($group)) {

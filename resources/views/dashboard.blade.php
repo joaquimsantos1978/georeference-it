@@ -11,9 +11,12 @@
                     · {{ auth()->user()->total_validated }} {{ __('validated contributions') }}
                 </p>
             </div>
-            <a href="{{ route('georef.index') }}" class="bg-green-600 text-white px-5 py-2.5 rounded-lg text-sm font-medium hover:bg-green-700">
-                {{ __('Start georeferencing') }}
-            </a>
+            <div class="flex items-center gap-4">
+                <a href="{{ route('notifications.index') }}" class="text-sm text-green-600 hover:underline">{{ __('Notifications') }}</a>
+                <a href="{{ route('georef.index') }}" class="bg-green-600 text-white px-5 py-2.5 rounded-lg text-sm font-medium hover:bg-green-700">
+                    {{ __('Start georeferencing') }}
+                </a>
+            </div>
         </div>
 
         @if(session('success'))

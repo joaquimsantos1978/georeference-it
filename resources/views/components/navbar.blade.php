@@ -76,30 +76,12 @@
                         </div>
                         <div class="max-h-96 overflow-y-auto">
                             @forelse($bellItems as $item)
-                                @php
-                                    $rowClass = 'block p-3 border-b border-gray-100 dark:border-gray-700 '
-                                        . ($item['read'] ? '' : 'bg-green-50 dark:bg-green-900/20 ')
-                                        . ($item['link'] ? 'hover:bg-gray-50 dark:hover:bg-gray-700/50' : '');
-                                @endphp
-                                @if($item['link'])
-                                    <a href="{{ route('notifications.open', $item['id']) }}" class="{{ $rowClass }}">
-                                @else
-                                    <div class="{{ $rowClass }}">
-                                @endif
-                                    <p class="text-sm {{ $item['read'] ? 'text-gray-500 dark:text-gray-400' : 'font-medium text-gray-900 dark:text-gray-100' }}" dir="auto">{{ $item['title'] }}</p>
-                                    @foreach($item['lines'] as $line)
-                                        <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5 break-words" dir="auto">{{ $line }}</p>
-                                    @endforeach
-                                    <p class="text-xs text-gray-400 mt-1">{{ $item['time'] }}</p>
-                                @if($item['link'])
-                                    </a>
-                                @else
-                                    </div>
-                                @endif
+                                <x-notification-item :item="$item" />
                             @empty
                                 <div class="p-4 text-sm text-gray-400 text-center">{{ __('No new notifications') }}</div>
                             @endforelse
                         </div>
+                        <a href="{{ route('notifications.index') }}" class="block p-3 text-center text-xs text-green-600 hover:underline border-t border-gray-200 dark:border-gray-700">{{ __('See all notifications') }}</a>
                     </div>
                 </div>
 

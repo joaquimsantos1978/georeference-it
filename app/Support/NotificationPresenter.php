@@ -17,12 +17,25 @@ class NotificationPresenter
      */
     public static function latest(User $user, int $limit = 15): array
     {
-        $rows = $user->notifications()
-            ->orderByDesc('updated_at')
-            ->orderByDesc('id')
-            ->limit($limit)
-            ->get();
+        return self::presentRows(self::query($user)->limit($limit)->get());
+    }
 
+    // Same items, a page at a time, for the notifications page.
+    public static function paginate(User $user, int $perPage): \Illuminate\Pagination\LengthAwarePaginator
+    {
+        $page = self::query($user)->paginate($perPage);
+
+        return $page->setCollection(collect(self::presentRows($page->getCollection())));
+    }
+
+    // Newest activity first: grouped notifications are bumped when something is added to them.
+    private static function query(User $user)
+    {
+        return $user->notifications()->orderByDesc('updated_at')->orderByDesc('id');
+    }
+
+    private static function presentRows(\Illuminate\Support\Collection $rows): array
+    {
         $actorIds = [];
         foreach ($rows as $row) {
             foreach (($row->data['voters'] ?? []) as [$id]) {

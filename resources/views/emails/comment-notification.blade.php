@@ -5,7 +5,7 @@
 
 > {{ $comment->body }}
 
-<x-mail::button :url="route('georef.group', $group->id)">
+<x-mail::button :url="route('georef.index', ['group' => $group->id])">
 View Discussion
 </x-mail::button>
 

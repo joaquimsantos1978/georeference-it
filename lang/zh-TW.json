@@ -632,5 +632,7 @@
     "Create an account to be notified when the community validates, votes on or comments on your georeferences.": "建立帳戶，當社群驗證、投票或評論您的地理定位時即可收到通知。",
     "This list is taking too long to load right now. Please try again in a minute.": "此清單目前載入時間過長，請一分鐘後再試。",
     "Your georeference could not be submitted. Please try again in a moment.": "無法提交您的地理定位。請稍後再試。",
-    "Occurrences here that already have coordinates away from your point: :count. They keep their own coordinates, which is right if those are correct. Only if they are wrong, press Cancel and tick \"Correct georef. occurrences\" on a suggestion card. Press OK to submit.": "座標遠離您所選點的記錄：:count 筆。它們將保留自己的座標；若這些座標正確，這樣即可。只有當它們有誤時，才請按「取消」，並在任一建議卡片上勾選「更正地理參照記錄」。按「確定」送出。"
+    "Occurrences here that already have coordinates away from your point: :count. They keep their own coordinates, which is right if those are correct. Only if they are wrong, press Cancel and tick \"Correct georef. occurrences\" on a suggestion card. Press OK to submit.": "座標遠離您所選點的記錄：:count 筆。它們將保留自己的座標；若這些座標正確，這樣即可。只有當它們有誤時，才請按「取消」，並在任一建議卡片上勾選「更正地理參照記錄」。按「確定」送出。",
+    "See all notifications": "查看所有通知",
+    "No notifications yet": "尚無通知"
 }

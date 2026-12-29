@@ -3,10 +3,20 @@
 namespace App\Http\Controllers;
 
 use App\Models\Notification;
+use App\Support\NotificationPresenter;
 use Illuminate\Http\Request;
 
 class NotificationController extends Controller
 {
+    // Everything the bell has ever shown (it lists only the latest few).
+    public function index(Request $request)
+    {
+        return view('notifications', [
+            'items'     => NotificationPresenter::paginate($request->user(), 30),
+            'hasUnread' => $request->user()->unreadNotifications()->exists(),
+        ]);
+    }
+
     public function readAll()
     {
         // toBase(): a plain UPDATE that leaves updated_at alone — the bell orders by it
